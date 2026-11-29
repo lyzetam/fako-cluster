@@ -1,4 +1,41 @@
-# Independent storage for open-webui (will copy data from ollama-webui)
+# Open WebUI data (accounts, chats, model settings) on the NAS.
+#
+# Pinned as a static volume so the app can be paused (commented out of
+# apps/staging/kustomization.yaml) and resumed without losing data. With the
+# old dynamic claim, a resume would have provisioned a fresh, empty volume and
+# left the real data orphaned on the NAS.
+#
+# The folder below is the one the dynamic provisioner created on 2025-07-24
+# (PV pvc-55c73fdd-...). That old PV object stays "Released" after the pause and
+# is inert; this PV points at the same folder and pre-binds to the claim by name,
+# so resuming is just uncommenting the app.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: open-webui-data
+  labels:
+    app.kubernetes.io/name: open-webui-data
+spec:
+  capacity:
+    storage: 5Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions:
+    - nfsvers=3
+    - nolock
+  claimRef:
+    namespace: open-webui
+    name: open-webui-data
+  csi:
+    driver: nfs.csi.k8s.io
+    volumeHandle: open-webui-data
+    volumeAttributes:
+      server: "ugnas.landryzetam.net"
+      share: "/volume1/k8s-storage"
+      subdir: "pvc-55c73fdd-a921-4d94-89ca-36fd26c909cb"
+---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -7,7 +44,8 @@ metadata:
 spec:
   accessModes:
     - ReadWriteOnce
-  storageClassName: nfs-csi-v2
+  storageClassName: ""
+  volumeName: open-webui-data
   resources:
     requests:
       storage: 5Gi

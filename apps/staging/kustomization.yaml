@@ -57,7 +57,8 @@ resources:
   # - ollama-jetson   # Separate deployment for Jetson Orin Nano
   # - ollama-jetson2  # Separate deployment for jetson02 node with qwen3:4b
   # - ollama-webui    # Deactivated 2026-11-29 - 0 requests in 200 days; duplicate of open-webui. Data PV is Retain. AWS keys under ollama-webui/* are still used by open-webui
-  - open-webui      # Test new namespace with shared storage
+  # - open-webui      # Paused 2026-11-29 until class resumes (classroom app; sign-ups are intended). Data is kept:
+  #                   # the volume is pinned in apps/base/open-webui/storage.yaml, so resuming = uncomment this line
   # - whisper   # Disabled: replaced by parakeet (frees the aitower GPU slot)
   # - parakeet        # Retired 2026-08-11 — GPU Wyoming STT; no GPU node since aitower died
   # - kokoro          # Pruned: 24kHz FLAC won't play on the HA Voice PE; TTS uses cluster Piper (ryan-medium) instead
