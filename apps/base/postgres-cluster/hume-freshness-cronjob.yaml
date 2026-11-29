@@ -1,0 +1,123 @@
+# Server-side loud failure for the Bodē → hume pipeline: fails when the newest
+# Apple Health reading in `hume` is more than 24h old. The alert is
+# AppleHealthDataStale in monitoring/configs/base/hume-freshness-alerts.
+#
+# Why it exists: the push from the phone stopped silently three times (43-, 14-
+# and 46-day gaps, found by hand on 2026-11-23 in healthbridge
+# founder/reliability.md). The app can only warn about itself; a dead phone, a
+# deleted app or a broken receiver can only be seen from here.
+#
+# Exit codes: 0 fresh, 1 stale (or no readings at all), 2 could not query.
+# Every run prints one line with the real age, so the job log is the evidence:
+#   kubectl logs -n postgres -l app=hume-freshness --tail=3
+# Ad-hoc run (the name must end in digits or the alert regex will not see it):
+#   kubectl -n postgres create job --from=cronjob/hume-freshness hume-freshness-$(date +%s)
+#
+# Reads through health_ro and the health.v_health_samples view (granted by
+# health-ro-grants-cronjob.yaml), so this job cannot write anything.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: hume-freshness
+  namespace: postgres
+  labels:
+    app: hume-freshness
+spec:
+  schedule: "17 * * * *"
+  timeZone: "America/New_York"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  startingDeadlineSeconds: 1800
+  jobTemplate:
+    spec:
+      # Staleness is not transient; a retry would only repeat the same answer.
+      backoffLimit: 0
+      activeDeadlineSeconds: 300
+      # 2h, just over the hourly schedule. The alert fires on any failed Job
+      # object that still exists, so this TTL is how long the alert keeps firing
+      # after the phone starts pushing again. While data stays stale a newer
+      # failed Job always exists, so there is no gap.
+      ttlSecondsAfterFinished: 7200
+      template:
+        metadata:
+          labels:
+            app: hume-freshness
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70     # `postgres` user in the alpine image
+            runAsGroup: 70
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: check
+              image: postgres:16.14-alpine3.22
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: PGHOST
+                  value: postgres-cluster-r.postgres.svc.cluster.local
+                - name: PGPORT
+                  value: "5432"
+                - name: PGDATABASE
+                  value: hume
+                - name: PGUSER
+                  valueFrom:
+                    secretKeyRef:
+                      name: health-readonly-secret
+                      key: username
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: health-readonly-secret
+                      key: password
+                # pg_hba admits health_ro over hostssl only.
+                - name: PGSSLMODE
+                  value: require
+                - name: PGCONNECT_TIMEOUT
+                  value: "10"
+                - name: PGAPPNAME
+                  value: hume-freshness
+                - name: THRESHOLD_SECONDS
+                  value: "86400"
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -u
+                  # max() FILTER ignores future-dated samples: one bad clock
+                  # would otherwise make the age negative and silence this
+                  # check for good. An empty table gives NULL, reported as -1.
+                  q="SELECT coalesce(to_char(newest AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'), 'none'),
+                            coalesce(extract(epoch FROM now() - newest)::bigint, -1)
+                     FROM (SELECT max(start_ts) FILTER (WHERE start_ts <= now()) AS newest
+                           FROM health.v_health_samples) s"
+                  # A brand-new pod can be refused by NetworkPolicy for ~1s.
+                  for d in 2 5 10 0; do
+                    row=$(psql -X -At -v ON_ERROR_STOP=1 -c "$q") && break
+                    row=""
+                    [ "$d" = 0 ] || sleep "$d"
+                  done
+                  newest=${row%|*}
+                  age=${row##*|}
+                  case "$age" in
+                    ''|*[!0-9-]*) echo "UNKNOWN: could not query hume (got '${row}')"; exit 2 ;;
+                  esac
+                  echo "newest_utc=${newest} age_seconds=${age} threshold_seconds=${THRESHOLD_SECONDS}"
+                  if [ "$age" -lt 0 ]; then
+                    echo "STALE: health_samples has no readings"; exit 1
+                  fi
+                  if [ "$age" -gt "$THRESHOLD_SECONDS" ]; then
+                    echo "STALE: newest Apple Health reading is $((age / 86400))d $((age % 86400 / 3600))h old"; exit 1
+                  fi
+                  echo "OK"
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests: { cpu: 10m, memory: 32Mi }
+                limits: { cpu: 200m, memory: 64Mi }
