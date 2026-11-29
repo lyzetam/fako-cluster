@@ -72,28 +72,20 @@ data:
     no-autoupdate: true
 
     ingress:
-    # MCP gateway routes retained from the remote tunnel configuration.
-    - hostname: mcp.landryzetam.net
-      service: http://mcp-gateway:8811
+    # Mirror of the live, remotely managed config (Cloudflare tunnel config v214,
+    # 2026-11-29). cloudflared uses the Cloudflare-side config, not this file:
+    # change routes via the Cloudflare API/dashboard, then update this mirror.
+    #
+    # Removed 2026-11-29 (attack-surface reduction):
+    #   mcp / mcp-stream  - no DNS record, mcp-gateway service no longer exists
+    #   n8n               - n8n decommissioned
+    #   market-replay     - public read API with no consumers outside the cluster
+    #   family-webhook    - retired 2026-10-17 (family-manager)
 
-    - hostname: mcp-stream.landryzetam.net
-      service: http://mcp-gateway:8812
-
-    # n8n - route to n8n namespace service
-    - hostname: n8n.landryzetam.net
-      service: http://n8n.n8n.svc.cluster.local:5678
-      originRequest:
-        connectTimeout: 30s
-        keepAliveTimeout: 90s
-
-    # family-webhook.landryzetam.net removed 2026-10-17 (N7): family-manager
-    # webhook retired (disabled 2026-08-27, code removed in family-manager-bot
-    # e9338f2). fakocluster is remotely managed, so the live route must also be
-    # removed in the Cloudflare dashboard/API; this file only mirrors it.
-
-    # Market Replay Gateway - Options data recording and replay
-    - hostname: market-replay.landryzetam.net
-      service: http://market-replay-gateway.market-replay.svc.cluster.local:8000
+    # ai-content-studio. Note: content.landryzetam.net DNS is a LAN A record,
+    # so this route is not reachable from the internet today.
+    - hostname: content.landryzetam.net
+      service: http://ai-content-studio.ai-content-studio.svc.cluster.local:80
       originRequest:
         connectTimeout: 30s
         keepAliveTimeout: 90s
