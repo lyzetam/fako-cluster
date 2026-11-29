@@ -22,7 +22,7 @@ resources:
   # Database Management
   - postgres-cluster
   - pgadmin
-  - postgres-recovery  # Recovery namespace with local storage on aitower
+  # - postgres-recovery  # Deactivated 2026-11-29 - spare postgres:16 idle since Jan, nothing references it. Backup PV is Retain.
 
   # Identity Management
   - keycloak
@@ -40,7 +40,7 @@ resources:
   - cluster-health  # Hourly status-only summary -> S3 + healthchecks.io dead-man's switch (suspended until prereqs)
   
   # Dashboard
-  - headlamp  # Kubernetes dashboard with Kubescape plugin
+  # - headlamp  # Deactivated 2026-11-29 - 0 requests in 200 days; cluster-wide read access (configs, logs, RBAC)
 
   # Developer Portal
   # - backstage  # Disabled - waiting for AWS secret /fako/backstage/keycloak-oidc (see apps/base/backstage/STATUS.md)
@@ -56,7 +56,7 @@ resources:
   # - ollama
   # - ollama-jetson   # Separate deployment for Jetson Orin Nano
   # - ollama-jetson2  # Separate deployment for jetson02 node with qwen3:4b
-  - ollama-webui    # Keep original running
+  # - ollama-webui    # Deactivated 2026-11-29 - 0 requests in 200 days; duplicate of open-webui. Data PV is Retain. AWS keys under ollama-webui/* are still used by open-webui
   - open-webui      # Test new namespace with shared storage
   # - whisper   # Disabled: replaced by parakeet (frees the aitower GPU slot)
   # - parakeet        # Retired 2026-08-11 — GPU Wyoming STT; no GPU node since aitower died
@@ -78,7 +78,7 @@ resources:
   # - gpustack-proxy  # REPLACED by exo
   
   # Workflow Automation
-  - n8n             # Workflow automation platform
+  # - n8n             # Deactivated 2026-11-29 - no longer used; every run in the prior 7 days failed. Data PVs are Retain, n8n DB kept in postgres-cluster
   # - n8n-migration  # n8n database migration jobs
   - sftp-server     # SFTP server for UniFi Drive access
   
@@ -128,7 +128,7 @@ resources:
   #                   # transcriptions (10Gi) PVs are Retain, so data survives on the NAS.
 
   # Public AI Social Feed
-  - autobots        # AI team conversations at autobots.landryzetam.net
+  # - autobots        # Deactivated 2026-11-29 - agents already at 0 replicas, ~2 visits/week. zi-brain-pvc is Retain
 
   # Family Websites
   # - connor-birthday # Connor's 35th birthday surprise site
@@ -157,7 +157,7 @@ resources:
   # - nick-brothers
 
   # Thornus Platform - AI Workflow-as-a-Service (Thor composer + API)
-  - thornus
+  # - thornus  # Deactivated 2026-11-29 - 24 requests in 200 days; repo archived
 
   # AI News Pipeline - RSS ingestion, LLM analysis, Discord posting
   - ai-news
