@@ -25,7 +25,7 @@ data:
 
   # Authentication settings
   WEBUI_AUTH: "true"
-  ENABLE_SIGNUP: "false"  # 2026-11-29: public site; no self-sign-up. Persistent config: also flip in Admin > Settings > General
+  ENABLE_SIGNUP: "true"  # classroom: students self-register; new accounts wait as "pending" until approved
   DEFAULT_USER_ROLE: "pending"
   DEFAULT_GROUP_ID: "d14072f6-fa5e-438c-a047-1b22926788eb"  # Students group
   WEBUI_SESSION_LIFETIME: "7776000"  # 90 days (semester length)
