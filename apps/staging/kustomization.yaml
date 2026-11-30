@@ -10,7 +10,8 @@ resources:
   - hume-collector    # HealthBridge push receiver + daily Hume report
   - withings-collector # Withings OAuth2 pull → Postgres + daily vault report
   - ig-inbox-uploader  # IG inbox → Dropbox/Supabase uploader (Tailscale-private)
-  - dji-media          # read-only NAS media server for DJI footage (Tailscale-private)
+  # - dji-media        # Retired 2026-11-30 (zz) - served DJI/GoPro footage from the UNAS to the social-media agent
+  #                    # over Tailscale; pod could not mount the UNAS for 8+ days. PV is Retain, read-only; NAS files untouched.
   - ai-content-studio # read-only S3 content-inbox browser
   - content-inbox-video # S3 coverage repair; Twelve Labs backfill remains gated
   - social-media       # versitygw S3 gateway over the SocialMedia UNAS drive (IG pipeline storage)
