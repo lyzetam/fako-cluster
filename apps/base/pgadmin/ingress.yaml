@@ -5,7 +5,7 @@ metadata:
   name: pgadmin
   namespace: pgadmin
   annotations:
-    cert-manager.io/cluster-issuer: "letsencrypt-production"
+    cert-manager.io/cluster-issuer: "letsencrypt-dns01"
 spec:
   ingressClassName: traefik
   rules:

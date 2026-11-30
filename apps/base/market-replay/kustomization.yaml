@@ -12,5 +12,4 @@ resources:
   - replay.yaml
   - redis.yaml
   - storage.yaml
-  - ingress.yaml
   - backfill.yaml
