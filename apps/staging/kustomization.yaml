@@ -135,7 +135,8 @@ resources:
   # - connor-birthday # Connor's 35th birthday surprise site
 
   # Voice Recording Pipeline
-  - voice-ingest    # Wearable voice recorder ingest service (Pi/XIAO → WhisperX → Obsidian)
+  # - voice-ingest  # Deactivated 2026-11-29 - 0 uploads in its 114-day pod life, yet NodePort 30080 was open
+  #                 # on every node. WhisperX (its transcriber) has been Pending 7 days. All 3 PVs are Retain.
 
   # Family Management
   # - family-manager  # Family Manager webhook for Discord bot, Twilio voice, Nylas email
