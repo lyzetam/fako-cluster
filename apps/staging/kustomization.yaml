@@ -26,7 +26,9 @@ resources:
   # - postgres-recovery  # Deactivated 2026-11-29 - spare postgres:16 idle since Jan, nothing references it. Backup PV is Retain.
 
   # Identity Management
-  - keycloak
+  # - keycloak  # Deactivated 2026-12-01 - its only 2 OIDC clients (backstage, oura-dashboard) are both off;
+  #             # keycloak DB shows 1 user (admin) and 0 persisted user sessions. Data lives in the shared
+  #             # postgres `keycloak` database (no PVCs), which stays. Re-enable = uncomment this line.
 
   # Security Scanning
   - gitleaks
