@@ -14,7 +14,7 @@ resources:
   #                    # over Tailscale; pod could not mount the UNAS for 8+ days. PV is Retain, read-only; NAS files untouched.
   - ai-content-studio # read-only S3 content-inbox browser
   - content-inbox-video # S3 coverage repair; Twelve Labs backfill remains gated
-  - social-media       # versitygw S3 gateway over the SocialMedia UNAS drive (IG pipeline storage)
+  # - social-media       # versitygw S3 gateway over the SocialMedia UNAS drive (IG pipeline storage)
   - schwab-callback   # Static OAuth callback page for the Schwab developer app (decisions.landryzetam.net)
   # - oura-dashboard  # Deactivated - not in use
   # - wger
