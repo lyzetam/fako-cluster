@@ -1,0 +1,94 @@
+# Pulls Fieldy conversations, tasks and transcripts into the mm1 vault under
+# fieldy/ (same layout the retired fieldy-webhook job wrote until 2026-10-14).
+#
+# Every 3 hours with a 30-hour window: each conversation is fetched by about
+# ten runs, so up to nine missed runs lose nothing, and a recording Fieldy
+# finishes processing late is picked up by a later run. Conversation files are
+# rewritten in place, and transcript segments are merged into one
+# transcriptions/<day>/segments.jsonl (fieldy v0.25.1+), so the overlap adds
+# no copies.
+#
+# Fieldy's public API exposes no audio, so there is none to pull.
+# Postgres publishing (step 5 of daily.py) is not configured here; the script
+# logs that it skipped it and carries on.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: fieldy-puller
+  namespace: fieldy
+  labels:
+    app: fieldy-puller
+spec:
+  schedule: "25 */3 * * *"
+  timeZone: "UTC"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  startingDeadlineSeconds: 600
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app: fieldy-puller
+        spec:
+          restartPolicy: Never
+          imagePullSecrets:
+            - name: dockerhub-secret
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: puller
+              image: lzetam/fieldy:latest
+              imagePullPolicy: Always
+              command: ["python", "/app/scripts/daily.py"]
+              env:
+                - name: FIELDY_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: fieldy-api-key
+                      key: api_key
+                - name: FIELDY_VAULT_MODE
+                  value: "obsidian-api"
+                - name: FIELDY_VAULT_REL_ROOT
+                  value: "fieldy"
+                - name: OBSIDIAN_API_URL
+                  value: "http://vault-gateway.vault-gateway.svc.cluster.local:8080"
+                - name: OBSIDIAN_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: obsidian-api
+                      key: api_key
+                - name: FIELDY_HOURS_BACK
+                  value: "30"
+                - name: FIELDY_MAX_TRANSCRIPT_PAGES
+                  value: "50"
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  cpu: "1"
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 64Mi

@@ -150,6 +150,8 @@ resources:
 
   # reMarkable handwritten notes → MyScript OCR → Obsidian vault (daily CronJob)
   - remarkable-ocr
+  # Fieldy wearable → conversations + transcripts → Obsidian vault fieldy/ (CronJob, every 3h)
+  - fieldy
 
   # zI - Zetam Intelligence (AI orchestration + agents, single source of truth)
   # - zi
