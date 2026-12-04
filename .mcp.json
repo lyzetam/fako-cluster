@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "flux-operator-mcp": {
+      "command": "/Users/zz/.local/bin/flux-operator-mcp",
+      "args": [
+        "serve",
+        "--read-only"
+      ],
+      "env": {
+        "KUBECONFIG": "/Users/zz/.kube/config"
+      }
+    },
+    "cloudflare": {
+      "command": "/Users/zz/dev/claude-skills/bin/mcp-cloudflare.sh",
+      "env": {
+        "CLOUDFLARE_EMAIL": "landryzetam@lztechnology.io"
+      }
+    }
+  }
+}
