@@ -1,5 +1,6 @@
 # Converges the privileges of the `health_ro` role (read-only, used ONLY by the
-# nightly health export; see health-export-cronjob.yaml).
+# nightly health export, health-export-cronjob.yaml, and the hourly hume
+# freshness check, hume-freshness-cronjob.yaml).
 #
 # Design: explicit allowlist, fail-closed. NO default privileges are granted to
 # health_ro anywhere, so a table created tomorrow is invisible to it until it is

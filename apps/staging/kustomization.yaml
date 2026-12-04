@@ -10,7 +10,8 @@ resources:
   - hume-collector    # HealthBridge push receiver + daily Hume report
   - withings-collector # Withings OAuth2 pull → Postgres + daily vault report
   - ig-inbox-uploader  # IG inbox → Dropbox/Supabase uploader (Tailscale-private)
-  - dji-media          # read-only NAS media server for DJI footage (Tailscale-private)
+  # - dji-media        # Retired 2026-11-30 (zz) - served DJI/GoPro footage from the UNAS to the social-media agent
+  #                    # over Tailscale; pod could not mount the UNAS for 8+ days. PV is Retain, read-only; NAS files untouched.
   - ai-content-studio # read-only S3 content-inbox browser
   - content-inbox-video # S3 coverage repair; Twelve Labs backfill remains gated
   - social-media       # versitygw S3 gateway over the SocialMedia UNAS drive (IG pipeline storage)
@@ -22,10 +23,12 @@ resources:
   # Database Management
   - postgres-cluster
   - pgadmin
-  - postgres-recovery  # Recovery namespace with local storage on aitower
+  # - postgres-recovery  # Deactivated 2026-11-29 - spare postgres:16 idle since Jan, nothing references it. Backup PV is Retain.
 
   # Identity Management
-  - keycloak
+  # - keycloak  # Deactivated 2026-12-01 - its only 2 OIDC clients (backstage, oura-dashboard) are both off;
+  #             # keycloak DB shows 1 user (admin) and 0 persisted user sessions. Data lives in the shared
+  #             # postgres `keycloak` database (no PVCs), which stays. Re-enable = uncomment this line.
 
   # Security Scanning
   - gitleaks
@@ -40,7 +43,7 @@ resources:
   - cluster-health  # Hourly status-only summary -> S3 + healthchecks.io dead-man's switch (suspended until prereqs)
   
   # Dashboard
-  - headlamp  # Kubernetes dashboard with Kubescape plugin
+  # - headlamp  # Deactivated 2026-11-29 - 0 requests in 200 days; cluster-wide read access (configs, logs, RBAC)
 
   # Developer Portal
   # - backstage  # Disabled - waiting for AWS secret /fako/backstage/keycloak-oidc (see apps/base/backstage/STATUS.md)
@@ -56,8 +59,9 @@ resources:
   # - ollama
   # - ollama-jetson   # Separate deployment for Jetson Orin Nano
   # - ollama-jetson2  # Separate deployment for jetson02 node with qwen3:4b
-  - ollama-webui    # Keep original running
-  - open-webui      # Test new namespace with shared storage
+  # - ollama-webui    # Deactivated 2026-11-29 - 0 requests in 200 days; duplicate of open-webui. Data PV is Retain. AWS keys under ollama-webui/* are still used by open-webui
+  # - open-webui      # Paused 2026-11-29 until class resumes (classroom app; sign-ups are intended). Data is kept:
+  #                   # the volume is pinned in apps/base/open-webui/storage.yaml, so resuming = uncomment this line
   # - whisper   # Disabled: replaced by parakeet (frees the aitower GPU slot)
   # - parakeet        # Retired 2026-08-11 — GPU Wyoming STT; no GPU node since aitower died
   # - kokoro          # Pruned: 24kHz FLAC won't play on the HA Voice PE; TTS uses cluster Piper (ryan-medium) instead
@@ -78,7 +82,7 @@ resources:
   # - gpustack-proxy  # REPLACED by exo
   
   # Workflow Automation
-  - n8n             # Workflow automation platform
+  # - n8n             # Deactivated 2026-11-29 - no longer used; every run in the prior 7 days failed. Data PVs are Retain, n8n DB kept in postgres-cluster
   # - n8n-migration  # n8n database migration jobs
   - sftp-server     # SFTP server for UniFi Drive access
   
@@ -121,20 +125,23 @@ resources:
   # transcription failing silently. This is the only GPU consumer; the HA voice stack
   # (whisper / parakeet / piper / openwakeword) stays retired and would contend for the
   # single nvidia.com/gpu: 1 if revived.
-  - whisperx
+  # - whisperx      # Deactivated 2026-11-30 - both callers are off (voice-ingest #494, audio-workflows); 0 Traefik
+  #                 # requests to whisperx-api since 2026-05-13; Pending 8 days because thinkpad02 reports 0 GPUs.
+  #                 # PVs whisperx-data/-models/-output are Retain. Re-enable together with voice-ingest.
 
   # Argo Workflows - Audio Processing Pipeline
   # - audio-workflows # Deactivated 2026-08-11 - no audio files being processed. audio-raw (50Gi) and
   #                   # transcriptions (10Gi) PVs are Retain, so data survives on the NAS.
 
   # Public AI Social Feed
-  - autobots        # AI team conversations at autobots.landryzetam.net
+  # - autobots        # Deactivated 2026-11-29 - agents already at 0 replicas, ~2 visits/week. zi-brain-pvc is Retain
 
   # Family Websites
   # - connor-birthday # Connor's 35th birthday surprise site
 
   # Voice Recording Pipeline
-  - voice-ingest    # Wearable voice recorder ingest service (Pi/XIAO → WhisperX → Obsidian)
+  # - voice-ingest  # Deactivated 2026-11-29 - 0 uploads in its 114-day pod life, yet NodePort 30080 was open
+  #                 # on every node. WhisperX (its transcriber) has been Pending 7 days. All 3 PVs are Retain.
 
   # Family Management
   # - family-manager  # Family Manager webhook for Discord bot, Twilio voice, Nylas email
@@ -157,7 +164,7 @@ resources:
   # - nick-brothers
 
   # Thornus Platform - AI Workflow-as-a-Service (Thor composer + API)
-  - thornus
+  # - thornus  # Deactivated 2026-11-29 - 24 requests in 200 days; repo archived
 
   # AI News Pipeline - RSS ingestion, LLM analysis, Discord posting
   - ai-news

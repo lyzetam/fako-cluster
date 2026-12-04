@@ -6,6 +6,5 @@ resources:
   - namespace.yaml
   - deployment.yaml
   - service.yaml
-  - ingress.yaml
   - aws-secret-store.yaml
   - create-docker-registry-secret-job.yaml

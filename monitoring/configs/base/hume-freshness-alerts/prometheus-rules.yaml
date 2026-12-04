@@ -1,0 +1,68 @@
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: hume-freshness-alerts
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+    app: hume-freshness
+    prometheus.io/rule: "true"
+spec:
+  groups:
+    - name: hume.freshness.alerts
+      interval: 60s
+      rules:
+        # The hume-freshness job (apps/base/postgres-cluster/hume-freshness-cronjob.yaml)
+        # exits non-zero when the newest Apple Health reading is over 24h old,
+        # so a failed job IS the alert. Same shape as VaultWriterStale.
+        #
+        # severity: critical is load-bearing: only critical alerts without an
+        # agent label reach zz (Alertmanager -> zi -> Discord). warning goes to
+        # the `default` receiver, which notifies nobody. No `agent` label on
+        # purpose: that would start a platform-sre triage run, and nothing in
+        # the cluster can fix a phone that stopped pushing.
+        #
+        # max by (namespace) collapses the per-Job series into one alert, so
+        # each new hourly failure does not open a new alert instance (the
+        # critical route still repeats it every 30m, by design).
+        # max_over_time absorbs kube-state-metrics scrape gaps.
+        - alert: AppleHealthDataStale
+          expr: |
+            max by (namespace) (
+              max_over_time(kube_job_failed{namespace="postgres", job_name=~"hume-freshness-[0-9]+", condition="true"}[15m])
+            ) > 0
+          for: 5m
+          labels:
+            severity: critical
+            component: hume-freshness
+          annotations:
+            summary: "No new Apple Health data on the server in over 24 hours"
+            description: "The newest reading in hume.health_samples is more than 24h old, or the check could not query it. `kubectl logs -n postgres -l app=hume-freshness --tail=3` shows the exact age (STALE) or the query failure (UNKNOWN). Causes seen so far: Bodē on the phone stopped pushing (43-, 14- and 46-day gaps in 2026). Also possible: the app was deleted, or the hume-collector receiver is down. Clears up to ~3h after data resumes (the next hourly run, then the 2h TTL on the last failed Job)."
+
+        # The check going quiet hides the alert above, so it is alerted on
+        # directly. last_SCHEDULE_time, not last_successful_time: while data is
+        # stale the job never succeeds, and a liveness rule on success would
+        # fire forever next to the real alert.
+        #
+        # absent_over_time covers a CronJob that has never been scheduled (or
+        # was deleted). A manual `create job --from=cronjob` does not set
+        # lastScheduleTime, so right after deploy this is pending until the
+        # first scheduled run at :17; `for: 2h` covers that gap.
+        #
+        # max by (namespace, cronjob) is load-bearing: the KSM series carries
+        # the KSM pod/instance labels, so after a KSM pod is replaced the old
+        # pod's series lingers in the 6h window with a frozen timestamp and
+        # would page falsely; it also gives both branches the same label set,
+        # so a hand-off between them does not send a false "resolved".
+        - alert: AppleHealthCheckNotRunning
+          expr: |
+            (time() - max by (namespace, cronjob) (max_over_time(kube_cronjob_status_last_schedule_time{namespace="postgres", cronjob="hume-freshness"}[6h])) > 10800)
+            or absent_over_time(kube_cronjob_status_last_schedule_time{namespace="postgres", cronjob="hume-freshness"}[6h])
+          for: 2h
+          labels:
+            severity: critical
+            component: hume-freshness
+          annotations:
+            summary: "The Apple Health freshness check has stopped running (no scheduled run for 5h+)"
+            description: "The hume-freshness CronJob in namespace postgres runs hourly at :17. While it is not running, nothing notices if the phone stops pushing health data, which is how three gaps of up to 46 days went unseen."
