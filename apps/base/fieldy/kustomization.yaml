@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: fieldy
+
+resources:
+  - namespace.yaml
+  - aws-credentials-secret.yaml
+  - secretstore.yaml
+  - external-secret-dockerhub.yaml
+  - external-secret-fieldy-api.yaml
+  - external-secret-obsidian.yaml
+  - networkpolicy.yaml
+  - cronjob.yaml
+
+labels:
+  - pairs:
+      app.kubernetes.io/name: fieldy
+      app.kubernetes.io/instance: production
+      app.kubernetes.io/component: puller
+      app.kubernetes.io/part-of: fieldy
