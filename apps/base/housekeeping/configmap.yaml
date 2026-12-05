@@ -21,6 +21,13 @@ data:
     # Counter for cleanup statistics
     TOTAL_DELETED=0
     TOTAL_FOUND=0
+
+    # Failed pods younger than this are kept so their logs survive for triage.
+    # The CronJob runs hourly; without a guard, failure evidence was deleted
+    # within the hour and root causes were unrecoverable (e.g. tldr-pipeline,
+    # vault-watchdog, 2026-12-05).
+    FAILED_POD_MIN_AGE_HOURS=24
+    FAILED_CUTOFF_EPOCH=$(( $(date -u +%s) - FAILED_POD_MIN_AGE_HOURS * 3600 ))
     
     # Function to cleanup pods in a namespace
     cleanup_namespace() {
@@ -33,8 +40,8 @@ data:
         # Find completed pods
         completed_pods=$(kubectl get pods -n "$namespace" -o json | jq -r '.items[] | select(.status.phase == "Succeeded") | .metadata.name' || true)
         
-        # Find failed pods
-        failed_pods=$(kubectl get pods -n "$namespace" -o json | jq -r '.items[] | select(.status.phase == "Failed") | .metadata.name' || true)
+        # Find failed pods older than FAILED_POD_MIN_AGE_HOURS (younger ones are kept for log triage)
+        failed_pods=$(kubectl get pods -n "$namespace" -o json | jq -r --arg cutoff "$FAILED_CUTOFF_EPOCH" '.items[] | select(.status.phase == "Failed" and .status.startTime != null and (.status.startTime | fromdateiso8601) < ($cutoff | tonumber)) | .metadata.name' || true)
         
         # Combine all pods
         all_pods=""
