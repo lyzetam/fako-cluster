@@ -21,7 +21,7 @@ metadata:
 spec:
   # === Edit these two fields to drive an upgrade ===
   version: v1.34.13+k3s1
-  concurrency: 1   # Authorized patch pass: verified backup, restore, and SSH/sudo recovery.
+  concurrency: 0   # Server patch complete; pause while validating each worker.
   # =================================================
   # Apply only to control-plane nodes.
   nodeSelector:
@@ -57,7 +57,7 @@ metadata:
 spec:
   # === Edit these two fields to drive an upgrade ===
   version: v1.34.13+k3s1
-  concurrency: 0   # Enable only after the server and canary-specific preflight pass.
+  concurrency: 1   # pgmac01 canary: no active runners or persistent emptyDir data.
   # =================================================
   # Canary only. Advance this hostname explicitly after each node passes validation.
   nodeSelector:
@@ -72,7 +72,7 @@ spec:
   drain:
     force: false
     ignoreDaemonSets: true
-    deleteEmptydirData: false  # Review each node's emptyDir data before opting in.
+    deleteEmptydirData: true   # Reviewed canary temporary/cache data; recheck before each hostname advance.
     disableEviction: false  # Preserve database and application disruption budgets.
     timeout: 600s
   cordon: true
