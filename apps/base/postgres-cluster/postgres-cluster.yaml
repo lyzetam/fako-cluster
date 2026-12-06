@@ -13,6 +13,8 @@ spec:
     name: postgres-admin-secret
   
   primaryUpdateStrategy: unsupervised
+  # Promote an updated replica before replacing the primary during rolling updates.
+  primaryUpdateMethod: switchover
   startDelay: 300
   stopDelay: 300
 
