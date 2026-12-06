@@ -57,7 +57,7 @@ metadata:
 spec:
   # === Edit these two fields to drive an upgrade ===
   version: v1.36.7+k3s1
-  concurrency: 1   # Explicit single-worker maintenance stage.
+  concurrency: 0   # Explicit single-worker maintenance stage.
   # =================================================
   # Canary only. Advance this hostname explicitly after each node passes validation.
   nodeSelector:
