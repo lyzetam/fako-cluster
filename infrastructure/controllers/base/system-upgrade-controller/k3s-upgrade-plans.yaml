@@ -21,7 +21,7 @@ metadata:
 spec:
   # === Edit these two fields to drive an upgrade ===
   version: v1.35.11+k3s1
-  concurrency: 1   # Explicit single-server maintenance stage.
+  concurrency: 0   # Explicit single-server maintenance stage.
   # =================================================
   # Apply only to control-plane nodes.
   nodeSelector:
