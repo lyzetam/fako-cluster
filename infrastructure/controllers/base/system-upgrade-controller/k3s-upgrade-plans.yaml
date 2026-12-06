@@ -57,13 +57,13 @@ metadata:
 spec:
   # === Edit these two fields to drive an upgrade ===
   version: v1.36.7+k3s1
-  concurrency: 0   # Explicit single-worker maintenance stage.
+  concurrency: 1   # Explicit single-worker maintenance stage.
   # =================================================
   # Canary only. Advance this hostname explicitly after each node passes validation.
   nodeSelector:
     matchExpressions:
       - { key: node-role.kubernetes.io/control-plane, operator: DoesNotExist }
-      - { key: kubernetes.io/hostname, operator: In, values: [pgmac01] }
+      - { key: kubernetes.io/hostname, operator: In, values: [pglenovo02] }
   serviceAccountName: system-upgrade
   # Gate: wait for the k3s-server Plan to complete before agents start.
   prepare:
