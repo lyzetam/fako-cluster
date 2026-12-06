@@ -11,3 +11,4 @@ resources:
   - rbac.yaml
   - create-docker-registry-secret-job.yaml
   - cronjob.yaml
+  - continuous-cronjobs.yaml

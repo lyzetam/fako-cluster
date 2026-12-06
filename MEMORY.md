@@ -10,3 +10,7 @@
 - One existing small STANDARD S3 object was restored and its SHA-256 matched the NAS source. Deep Archive recovery and full continuous NVR recording coverage remain unverified.
 - The main job began uploading October camera backlog on December 6. S3 monitoring also checks recent recording-date folders: a fresh upload of old footage must not hide missing current footage.
 - Regression tests: `python3 scripts/test-unas-backup-check.py`; render validation: `make verify`. The test also passed in the pinned AWS CLI image. NFS legacy Retain PV/PVC remain for rollback; do not delete data or claims as routine cleanup.
+
+## Continuous Protect backup — 2026-12-06
+
+The user requested all continuous recordings. `unvr-continuous-backup` runs the separate `continuous.py` entrypoint from unifi-clients every ten minutes, exporting all main/package streams directly to AWS using existing ExternalSecret credentials. It holds an S3 lease and checkpoints per verified SHA-256 upload; independent live/history cursors allow current footage and retained-history catch-up. `unvr-continuous-check` reads coverage state every ten minutes. Alerts detect the latest failed run and lack of successful runs over 30 minutes. Pending windows remain explicit; do not reset checkpoints to clear failures. Live deployment/restore validation must be recorded after deployment.
