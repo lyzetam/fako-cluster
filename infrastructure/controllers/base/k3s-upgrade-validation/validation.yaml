@@ -43,7 +43,7 @@ spec:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: upgrade-probe-pglenovo01-135
+  name: upgrade-probe-thinkpad02-135
   namespace: k3s-upgrade-validation
 spec:
   backoffLimit: 0
@@ -56,7 +56,7 @@ spec:
       restartPolicy: Never
       automountServiceAccountToken: false
       nodeSelector:
-        kubernetes.io/hostname: pglenovo01
+        kubernetes.io/hostname: thinkpad02
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
