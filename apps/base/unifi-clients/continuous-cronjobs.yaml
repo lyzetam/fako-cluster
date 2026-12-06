@@ -4,7 +4,7 @@ metadata:
   name: unvr-continuous-backup
   namespace: unifi-clients
 spec:
-  schedule: "*/10 * * * *"
+  schedule: "* * * * *"  # Forbid resumes within a minute after the previous bounded run.
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 300
   successfulJobsHistoryLimit: 3
