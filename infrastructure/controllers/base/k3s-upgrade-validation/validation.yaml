@@ -116,3 +116,20 @@ spec:
   privateKey:
     algorithm: ECDSA
     size: 256
+
+---
+
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: upgrade-certificate-136
+  namespace: k3s-upgrade-validation
+spec:
+  secretName: upgrade-test-tls-136
+  dnsNames:
+  - upgrade-validation.invalid
+  issuerRef:
+    name: upgrade-selfsigned
+  privateKey:
+    algorithm: ECDSA
+    size: 256
