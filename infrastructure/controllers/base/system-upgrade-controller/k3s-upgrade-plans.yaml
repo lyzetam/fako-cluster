@@ -21,7 +21,7 @@ metadata:
 spec:
   # === Edit these two fields to drive an upgrade ===
   version: v1.34.13+k3s1
-  concurrency: 0   # Inert until preflight, backups, and the execution window are confirmed.
+  concurrency: 1   # Authorized patch pass: verified backup, restore, and SSH/sudo recovery.
   # =================================================
   # Apply only to control-plane nodes.
   nodeSelector:
@@ -37,7 +37,7 @@ spec:
   drain:
     force: false
     ignoreDaemonSets: true
-    deleteEmptydirData: false  # Review each node's emptyDir data before opting in.
+    deleteEmptydirData: true   # Server reviewed: CSI sockets, metrics/Traefik/SUC temporary data; no ACME state.
     disableEviction: false                # use eviction API (respects PDBs)
     timeout: 600s                        # max 10 min to drain
   cordon: true
