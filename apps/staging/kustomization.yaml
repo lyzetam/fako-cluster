@@ -159,7 +159,6 @@ resources:
   # - zi
 
   # UniFi Clips Exporter
-  - unifi-clients  # Daily export of UniFi Protect motion clips to S3
 
   # Debt Management
   - zeroed        # Zeroed - automated debt payoff optimization
@@ -197,4 +196,3 @@ resources:
   - ginger-hoa
   - vault-gateway    # single verified crossing point to the Obsidian vault
   - vault-watchdog   # freshness alerting for every Obsidian vault writer
-  - unas-backup-check  # freshness alerting for the UNAS's own S3 offsite backup (the backup itself is a console task, not in Git)

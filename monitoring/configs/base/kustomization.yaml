@@ -4,7 +4,6 @@ resources:
   # - gpu-monitoring  # Paused 2026-12-05; this also deployed the GPU exporter.
   - hume-freshness-alerts
   - postgres-backup-alerts
-  - unas-backup-alerts
   - vault-watchdog-alerts
   - voice-monitoring
   - zi-alerts
