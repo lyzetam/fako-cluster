@@ -57,7 +57,7 @@ metadata:
 spec:
   # === Edit these two fields to drive an upgrade ===
   version: v1.34.13+k3s1
-  concurrency: 1   # pgmac01 canary: no active runners or persistent emptyDir data.
+  concurrency: 0   # pgmac01 patch complete; observe canary CI before advancing.
   # =================================================
   # Canary only. Advance this hostname explicitly after each node passes validation.
   nodeSelector:
