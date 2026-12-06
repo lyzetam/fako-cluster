@@ -74,6 +74,17 @@ spec:
     ignoreDaemonSets: true
     deleteEmptydirData: true   # Reviewed canary temporary/cache data; recheck before each hostname advance.
     disableEviction: false  # Preserve database and application disruption budgets.
+    # These applications hold state in emptyDir. Keep their pods in place during
+    # the K3s process restart (no host reboot) so drain cannot discard that data.
+    # All other pods, including PostgreSQL, remain subject to normal PDB eviction.
+    podSelector:
+      matchExpressions:
+        - key: app
+          operator: NotIn
+          values: [agent-redis, orchestrator-qt-paper, quantum-trades]
+        - key: app.kubernetes.io/name
+          operator: NotIn
+          values: [grafana, alertmanager]
     timeout: 600s
   cordon: true
   upgrade:
