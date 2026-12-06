@@ -43,7 +43,7 @@ spec:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: upgrade-probe-before
+  name: upgrade-probe-after-135
   namespace: k3s-upgrade-validation
 spec:
   backoffLimit: 0
@@ -71,15 +71,13 @@ spec:
         command:
         - sh
         - -ec
-        - 'printf ''%s\n'' k3s-upgrade-20261206 > /data/sentinel
-
-          test "$(cat /data/sentinel)" = k3s-upgrade-20261206
+        - 'test "$(cat /data/sentinel)" = k3s-upgrade-20261206
 
           curl -fsS --connect-timeout 5 --max-time 30 -o /dev/null https://github.com
 
           curl -fsS --connect-timeout 5 --max-time 30 -o /dev/null https://api.github.com
 
-          echo ''PASS: NFS write/read, DNS, GitHub HTTPS and GitHub API HTTPS''
+          echo ''PASS: NFS retained-data read, DNS, GitHub HTTPS and GitHub API HTTPS''
 
           '
         securityContext:
@@ -98,6 +96,7 @@ spec:
         volumeMounts:
         - name: data
           mountPath: /data
+          readOnly: true
       volumes:
       - name: data
         persistentVolumeClaim:
