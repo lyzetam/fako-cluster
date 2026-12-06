@@ -43,3 +43,44 @@ spec:
   resources:
     requests:
       storage: 1Ti
+
+# NFSv4.1 uses TCP 2049 and the exported share path. The legacy Retain
+# volume/claim above remain for rollback; changing an NFS PV path is immutable.
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: unas-backup-check-content-inbox-v4
+  labels:
+    app.kubernetes.io/name: unas-backup-check
+spec:
+  capacity:
+    storage: 1Ti
+  accessModes:
+    - ReadOnlyMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions:
+    - ro
+    - nfsvers=4.1
+    - proto=tcp
+    - hard
+    - timeo=600
+    - retrans=2
+  nfs:
+    server: unas.landryzetam.net
+    path: /content_inbox
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: unas-backup-check-content-inbox-v4
+  namespace: unas-backup-check
+spec:
+  accessModes:
+    - ReadOnlyMany
+  storageClassName: ""
+  volumeName: unas-backup-check-content-inbox-v4
+  resources:
+    requests:
+      storage: 1Ti

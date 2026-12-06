@@ -1,3 +1,4 @@
+# S3 checks must start even if the independent NAS inventory mount fails.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -6,28 +7,17 @@ metadata:
   labels:
     app: unas-backup-check
 spec:
-  # 09:00 local, daily. The backup it watches runs monthly (1st, 00:00), so
-  # once a day is already ~30x its cadence; what matters is that a missed month
-  # is noticed within a day of the 35-day limit, not within an hour.
-  schedule: "0 9 * * *"
-  timeZone: "America/New_York"
+  schedule: 0 */6 * * *
+  timeZone: America/New_York
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 5
   startingDeadlineSeconds: 3600
   jobTemplate:
     spec:
-      # 0, not 1+: staleness is not transient, so a retry would only duplicate
-      # the same finding (same reasoning as vault-watchdog).
       backoffLimit: 0
       ttlSecondsAfterFinished: 172800
-      # Listing the whole monthly prefix is ~150k keys (measured 2026-09-14,
-      # 151,718 objects / 6.66 TB) — about two minutes from a Mac — and the
-      # NFS find walks ~1.1k files. 15 min is the ceiling before "stuck", not
-      # the expected duration. It also converts a pod stuck in
-      # ContainerCreating (node not on the UNAS export allowlist) into a
-      # failed Job instead of an indefinite hang.
-      activeDeadlineSeconds: 900
+      activeDeadlineSeconds: 1200
       template:
         metadata:
           labels:
@@ -43,28 +33,114 @@ spec:
               type: RuntimeDefault
           containers:
             - name: check
-              # Same image the postgres S3 archive job runs on — proven pullable
-              # on this cluster and carries bash + GNU date.
               image: amazon/aws-cli:2.38.5
               imagePullPolicy: IfNotPresent
-              command: ["/bin/bash", "/script/check.sh"]
+              command:
+                - /usr/bin/python3
+                - /script/check.py
               envFrom:
                 - secretRef:
                     name: unas-backup-check-secret
               env:
-                - name: MAX_AGE_DAYS
-                  value: "35"
-                - name: NAS_DIR
-                  value: /mnt/content_inbox
-                # The CLI wants a writable HOME even with env-var credentials;
-                # /tmp is the only writable path with readOnlyRootFilesystem.
+                - name: CHECK_MODE
+                  value: cloud
+                - name: MAX_AGE_HOURS
+                  value: "48"
+                - name: AWS_RETRY_MODE
+                  value: standard
+                - name: AWS_MAX_ATTEMPTS
+                  value: "5"
                 - name: HOME
                   value: /tmp
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true
                 capabilities:
-                  drop: ["ALL"]
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: script
+                  mountPath: /script
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+          volumes:
+            - name: script
+              configMap:
+                name: unas-backup-check-script
+                defaultMode: 365
+            - name: tmp
+              emptyDir: {}
+    metadata:
+      labels:
+        app: unas-backup-check
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: unas-backup-source-check
+  namespace: unas-backup-check
+  labels:
+    app: unas-backup-check
+spec:
+  schedule: 30 */6 * * *
+  timeZone: America/New_York
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  startingDeadlineSeconds: 3600
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      ttlSecondsAfterFinished: 172800
+      activeDeadlineSeconds: 1200
+      template:
+        metadata:
+          labels:
+            app: unas-backup-check
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: check
+              image: amazon/aws-cli:2.38.5
+              imagePullPolicy: IfNotPresent
+              command:
+                - /usr/bin/python3
+                - /script/check.py
+              envFrom:
+                - secretRef:
+                    name: unas-backup-check-secret
+              env:
+                - name: CHECK_MODE
+                  value: source
+                - name: MAX_AGE_HOURS
+                  value: "48"
+                - name: AWS_RETRY_MODE
+                  value: standard
+                - name: AWS_MAX_ATTEMPTS
+                  value: "5"
+                - name: HOME
+                  value: /tmp
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
               volumeMounts:
                 - name: script
                   mountPath: /script
@@ -85,10 +161,13 @@ spec:
             - name: script
               configMap:
                 name: unas-backup-check-script
-                defaultMode: 0555
+                defaultMode: 365
             - name: tmp
               emptyDir: {}
             - name: content-inbox
               persistentVolumeClaim:
-                claimName: unas-backup-check-content-inbox
+                claimName: unas-backup-check-content-inbox-v4
                 readOnly: true
+    metadata:
+      labels:
+        app: unas-backup-check
