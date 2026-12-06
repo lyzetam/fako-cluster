@@ -9,11 +9,11 @@ resources:
   - oura-agent        # Oura health assistant Discord bot
   - hume-collector    # HealthBridge push receiver + daily Hume report
   - withings-collector # Withings OAuth2 pull → Postgres + daily vault report
-  - ig-inbox-uploader  # IG inbox → Dropbox/Supabase uploader (Tailscale-private)
+  # - ig-inbox-uploader  # Paused 2026-12-05 at owner's request; Tailscale state retained.
   # - dji-media        # Retired 2026-11-30 (zz) - served DJI/GoPro footage from the UNAS to the social-media agent
   #                    # over Tailscale; pod could not mount the UNAS for 8+ days. PV is Retain, read-only; NAS files untouched.
   # - ai-content-studio # Paused 2026-12-05 at owner's request; storage kept below.
-  - paused-app-storage.yaml # AI Content Studio/SFTP namespaces and volumes only; no workloads.
+  - paused-app-storage.yaml # Paused application namespaces and volumes only; no workloads.
   - content-inbox-video # S3 coverage repair; Twelve Labs backfill remains gated
   # - social-media       # versitygw S3 gateway over the SocialMedia UNAS drive (IG pipeline storage)
   - schwab-callback   # Static OAuth callback page for the Schwab developer app (decisions.landryzetam.net)
@@ -101,7 +101,7 @@ resources:
   - cloudflare-tunnel
 
   # PV Browser — read-only web UI over every NFS-backed PV (LAN-only, authenticated)
-  - pv-browser
+  # - pv-browser  # Paused 2026-12-05 at owner's request; NAS volume bindings retained.
 
   # AI Gateway — APISIX OpenAI-compatible front door load-balancing the Mac Studio Ollama fleet
   - apisix
@@ -114,8 +114,8 @@ resources:
 
   # Trading Platform
   - quantum-trades  # Quantum Trades trading platform
-  - market-replay   # Market replay system (recorder, replay, gateway)
-  - futures-trader  # IBKR /MGC gold-futures scalper (PAPER; separate ns + IB Gateway pod)
+  # - market-replay   # Paused 2026-12-05 at owner's request; recordings and Redis PVCs retained.
+  # - futures-trader  # Paused 2026-12-05 at owner's request, including IB Gateway.
 
   # Analytics
   - umami           # Privacy-focused website analytics
@@ -146,7 +146,8 @@ resources:
 
   # Family Management
   # - family-manager  # Family Manager webhook for Discord bot, Twilio voice, Nylas email
-  - meal-tracker    # Meal tracker Discord bot + dashboard
+  # - meal-tracker    # Paused 2026-12-05 at owner's request; shared PostgreSQL database retained.
+  # discord-management is paused in lyzetam/discord-management (k8s/ and frontend/k8s/).
   - sermon-engine   # Weekly sermon generator (Sunday 6am ET)
 
   # reMarkable handwritten notes → MyScript OCR → Obsidian vault (daily CronJob)
