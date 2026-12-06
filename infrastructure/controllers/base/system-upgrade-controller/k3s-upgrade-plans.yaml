@@ -20,8 +20,8 @@ metadata:
     k3s-upgrade: server
 spec:
   # === Edit these two fields to drive an upgrade ===
-  version: v1.34.13+k3s1
-  concurrency: 0   # Server patch complete; pause while validating each worker.
+  version: v1.35.11+k3s1
+  concurrency: 1   # Explicit single-server maintenance stage.
   # =================================================
   # Apply only to control-plane nodes.
   nodeSelector:
@@ -56,8 +56,8 @@ metadata:
     k3s-upgrade: agent
 spec:
   # === Edit these two fields to drive an upgrade ===
-  version: v1.34.13+k3s1
-  concurrency: 0   # Patch pass complete; validate workloads before the next minor.
+  version: v1.35.11+k3s1
+  concurrency: 0   # Explicit single-worker maintenance stage.
   # =================================================
   # Canary only. Advance this hostname explicitly after each node passes validation.
   nodeSelector:
