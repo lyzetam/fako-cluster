@@ -37,6 +37,13 @@ spec:
     # Enable the aggregated APIServer that backs the storage CRDs.
     storage:
       enabled: true
+      resources:
+        requests:
+          cpu: "100m"
+          memory: "400Mi"
+        limits:
+          cpu: "1500m"
+          memory: "2500Mi"
 
     # Persistent volumes for scan results and the vulnerability DB.
     #
