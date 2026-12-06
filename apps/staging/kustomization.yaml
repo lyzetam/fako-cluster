@@ -35,7 +35,7 @@ resources:
   - gitleaks
 
   # CI
-  # - arc-runners       # Paused 2026-12-05 at owner's request; self-hosted CI (runs-on: fako).
+  - arc-runners       # Self-hosted GitHub Actions runners for aeonhq (runs-on: fako)
   - kube-bench
   - kubescape-operator  # Changed from kubescape to use the operator
   
