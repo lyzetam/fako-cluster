@@ -12,7 +12,8 @@ resources:
   - ig-inbox-uploader  # IG inbox → Dropbox/Supabase uploader (Tailscale-private)
   # - dji-media        # Retired 2026-11-30 (zz) - served DJI/GoPro footage from the UNAS to the social-media agent
   #                    # over Tailscale; pod could not mount the UNAS for 8+ days. PV is Retain, read-only; NAS files untouched.
-  - ai-content-studio # read-only S3 content-inbox browser
+  # - ai-content-studio # Paused 2026-12-05 at owner's request; storage kept below.
+  - paused-app-storage.yaml # AI Content Studio/SFTP namespaces and volumes only; no workloads.
   - content-inbox-video # S3 coverage repair; Twelve Labs backfill remains gated
   # - social-media       # versitygw S3 gateway over the SocialMedia UNAS drive (IG pipeline storage)
   - schwab-callback   # Static OAuth callback page for the Schwab developer app (decisions.landryzetam.net)
@@ -34,7 +35,7 @@ resources:
   - gitleaks
 
   # CI
-  - arc-runners       # Self-hosted GitHub Actions runners for aeonhq (runs-on: fako)
+  # - arc-runners       # Paused 2026-12-05 at owner's request; self-hosted CI (runs-on: fako).
   - kube-bench
   - kubescape-operator  # Changed from kubescape to use the operator
   
@@ -84,7 +85,7 @@ resources:
   # Workflow Automation
   # - n8n             # Deactivated 2026-11-29 - no longer used; every run in the prior 7 days failed. Data PVs are Retain, n8n DB kept in postgres-cluster
   # - n8n-migration  # n8n database migration jobs
-  - sftp-server     # SFTP server for UniFi Drive access
+  # - sftp-server     # Paused 2026-12-05 at owner's request; storage kept above.
   
   # Documentation
   - blog            # Hugo-based documentation site

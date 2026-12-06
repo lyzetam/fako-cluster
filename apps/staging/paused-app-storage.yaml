@@ -1,0 +1,229 @@
+# Retain data and existing PVC bindings while these applications are paused.
+# Before re-enabling an app, remove its duplicate Namespace/PV/PVC definitions
+# here in the same commit; leave any older PVCs that its manifests do not own.
+# No Deployments, services, secrets, or scheduled jobs are enabled by this file.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ai-content-studio
+  labels:
+    app.kubernetes.io/name: ai-content-studio
+    app.kubernetes.io/part-of: content-inbox
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sftp-server
+  labels:
+    name: sftp-server
+    pod-security.kubernetes.io/warn: baseline
+    pod-security.kubernetes.io/audit: baseline
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: ai-content-studio-content-inbox
+  labels:
+    app.kubernetes.io/name: ai-content-studio
+spec:
+  capacity:
+    storage: 2Ti
+  accessModes:
+  - ReadOnlyMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ''
+  mountOptions:
+  - nfsvers=3
+  - nolock
+  - ro
+  - hard
+  - timeo=600
+  - retrans=2
+  csi:
+    driver: nfs.csi.k8s.io
+    volumeHandle: ai-content-studio-content-inbox
+    readOnly: true
+    volumeAttributes:
+      server: unas.landryzetam.net
+      share: /volume/535b39d4-5df9-48cf-9971-da0c32603790/.srv/.unifi-drive/content_inbox/.data
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: ai-content-studio-social-media
+  labels:
+    app.kubernetes.io/name: ai-content-studio
+spec:
+  capacity:
+    storage: 2Ti
+  accessModes:
+  - ReadOnlyMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ''
+  mountOptions:
+  - nfsvers=3
+  - nolock
+  - ro
+  - hard
+  - timeo=600
+  - retrans=2
+  csi:
+    driver: nfs.csi.k8s.io
+    volumeHandle: ai-content-studio-social-media
+    readOnly: true
+    volumeAttributes:
+      server: unas.landryzetam.net
+      share: /volume/535b39d4-5df9-48cf-9971-da0c32603790/.srv/.unifi-drive/SocialMedia/.data
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ai-content-studio-clips
+  namespace: ai-content-studio
+  labels:
+    app.kubernetes.io/component: storage
+    app.kubernetes.io/managed-by: kustomize
+    app.kubernetes.io/name: ai-content-studio
+    app.kubernetes.io/part-of: ai-content-studio
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 50Gi
+  storageClassName: local-path
+  volumeMode: Filesystem
+  volumeName: pvc-79043c13-5642-4575-af0b-94e3b89d6b82
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ai-content-studio-clips-nfs
+  namespace: ai-content-studio
+spec:
+  accessModes:
+  - ReadWriteMany
+  resources:
+    requests:
+      storage: 50Gi
+  storageClassName: nfs-csi-v2
+  volumeMode: Filesystem
+  volumeName: pvc-94b20287-7243-48fc-83c7-4a2110fad055
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: content-inbox-media
+  namespace: ai-content-studio
+  labels:
+    kustomize.toolkit.fluxcd.io/name: apps
+    kustomize.toolkit.fluxcd.io/namespace: flux-system
+spec:
+  accessModes:
+  - ReadOnlyMany
+  resources:
+    requests:
+      storage: 2Ti
+  storageClassName: ''
+  volumeMode: Filesystem
+  volumeName: ai-content-studio-content-inbox
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: social-media-media
+  namespace: ai-content-studio
+  labels:
+    kustomize.toolkit.fluxcd.io/name: apps
+    kustomize.toolkit.fluxcd.io/namespace: flux-system
+spec:
+  accessModes:
+  - ReadOnlyMany
+  resources:
+    requests:
+      storage: 2Ti
+  storageClassName: ''
+  volumeMode: Filesystem
+  volumeName: ai-content-studio-social-media
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: audio-compressed-pvc
+  namespace: sftp-server
+  labels:
+    app: sftp-server
+    kustomize.toolkit.fluxcd.io/name: apps
+    kustomize.toolkit.fluxcd.io/namespace: flux-system
+    purpose: audio-compression
+spec:
+  accessModes:
+  - ReadWriteMany
+  resources:
+    requests:
+      storage: 100Gi
+  storageClassName: nfs-csi-v2
+  volumeMode: Filesystem
+  volumeName: pvc-d7fc93b1-6e0a-412e-a40b-4a7d32ca2721
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: audio-transcript-pvc
+  namespace: sftp-server
+  labels:
+    app: sftp-server
+    kustomize.toolkit.fluxcd.io/name: apps
+    kustomize.toolkit.fluxcd.io/namespace: flux-system
+    purpose: audio-transcripts
+spec:
+  accessModes:
+  - ReadWriteMany
+  resources:
+    requests:
+      storage: 100Gi
+  storageClassName: nfs-csi-v2
+  volumeMode: Filesystem
+  volumeName: pvc-249b2625-8a3d-4b6a-809a-239ba733bf41
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sftp-host-keys
+  namespace: sftp-server
+  labels:
+    app: sftp-server
+    kustomize.toolkit.fluxcd.io/name: apps
+    kustomize.toolkit.fluxcd.io/namespace: flux-system
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 100Mi
+  storageClassName: nfs-csi-v2
+  volumeMode: Filesystem
+  volumeName: pvc-18d058b0-cdec-48cb-9b55-3eceb192cb94
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: unifi-journals
+  namespace: sftp-server
+  labels:
+    app: sftp-server
+    kustomize.toolkit.fluxcd.io/name: apps
+    kustomize.toolkit.fluxcd.io/namespace: flux-system
+spec:
+  accessModes:
+  - ReadOnlyMany
+  resources:
+    requests:
+      storage: 500Gi
+  storageClassName: ''
+  volumeMode: Filesystem
+  volumeName: unifi-journals-pv

@@ -45,6 +45,47 @@ spec:
   postRenderers:
     - kustomize:
         patches:
+          # The NFS volume roots already have group 101 and setgid permissions.
+          # Avoid walking/chowning every ClickHouse file on each mount, which
+          # blocks startup after NAS recovery. A root mismatch still triggers
+          # ownership repair. Explicit context preserves the operator defaults
+          # because podTemplate.securityContext replaces the entire struct.
+          - target:
+              kind: ClickHouseCluster
+              name: langfuse-v2
+            patch: |
+              apiVersion: clickhouse.com/v1alpha1
+              kind: ClickHouseCluster
+              metadata:
+                name: langfuse-v2
+              spec:
+                podTemplate:
+                  securityContext:
+                    fsGroup: 101
+                    fsGroupChangePolicy: OnRootMismatch
+                    runAsGroup: 101
+                    runAsNonRoot: true
+                    runAsUser: 101
+                    seccompProfile:
+                      type: RuntimeDefault
+          - target:
+              kind: KeeperCluster
+              name: langfuse-v2
+            patch: |
+              apiVersion: clickhouse.com/v1alpha1
+              kind: KeeperCluster
+              metadata:
+                name: langfuse-v2
+              spec:
+                podTemplate:
+                  securityContext:
+                    fsGroup: 101
+                    fsGroupChangePolicy: OnRootMismatch
+                    runAsGroup: 101
+                    runAsNonRoot: true
+                    runAsUser: 101
+                    seccompProfile:
+                      type: RuntimeDefault
           - target:
               kind: Deployment
               name: langfuse-v2-s3-all-in-one

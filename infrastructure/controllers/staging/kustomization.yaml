@@ -7,7 +7,7 @@ resources:
   - renovate
   - nfs-storage
   - smb-csi
-  - gpu-operator
+  # - gpu-operator  # Paused 2026-12-05: no active GPU consumers.
   - k8s-backup
   - system-tuning
   - cloudnative-pg
