@@ -1,0 +1,104 @@
+# Temporary upgrade probes. Separate test storage; remove after validation.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: k3s-upgrade-validation
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: upgrade-probe-data
+  namespace: k3s-upgrade-validation
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: nfs-csi-v2
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: upgrade-selfsigned
+  namespace: k3s-upgrade-validation
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: upgrade-certificate
+  namespace: k3s-upgrade-validation
+spec:
+  secretName: upgrade-test-tls
+  dnsNames:
+  - upgrade-validation.invalid
+  issuerRef:
+    name: upgrade-selfsigned
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: upgrade-probe-before
+  namespace: k3s-upgrade-validation
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 180
+  template:
+    metadata:
+      labels:
+        app: k3s-upgrade-validation
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: pgmac01
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: probe
+        image: curlimages/curl:8.17.0
+        command:
+        - sh
+        - -ec
+        - 'printf ''%s\n'' k3s-upgrade-20261206 > /data/sentinel
+
+          test "$(cat /data/sentinel)" = k3s-upgrade-20261206
+
+          curl -fsS --connect-timeout 5 --max-time 30 -o /dev/null https://github.com
+
+          curl -fsS --connect-timeout 5 --max-time 30 -o /dev/null https://api.github.com
+
+          echo ''PASS: NFS write/read, DNS, GitHub HTTPS and GitHub API HTTPS''
+
+          '
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            cpu: 100m
+            memory: 64Mi
+        volumeMounts:
+        - name: data
+          mountPath: /data
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: upgrade-probe-data
