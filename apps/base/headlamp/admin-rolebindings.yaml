@@ -379,20 +379,6 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: headlamp-admin
-  namespace: unifi-clients
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: headlamp-admin
-subjects:
-- kind: ServiceAccount
-  name: headlamp-admin-v2
-  namespace: kube-system
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: headlamp-admin
   namespace: voice-ingest
 roleRef:
   apiGroup: rbac.authorization.k8s.io
