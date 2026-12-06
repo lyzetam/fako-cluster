@@ -1,11 +1,11 @@
-# Staged K3s upgrade: all six nodes patched to v1.34.13+k3s1 on 2026-12-06.
+# Staged K3s upgrade: all six nodes reached v1.36.7+k3s1 on 2026-12-06.
 # Full destination: v1.37.3+k3s1, with compatibility gates before each minor.
-# First checkpoint: v1.34.13+k3s1, then 1.35.11, 1.36.7, and 1.37.3.
+# Completed 1.34.13 -> 1.35.11 -> 1.36.7; 1.37 awaits add-on compatibility.
 # Keep both Plans at concurrency 0 until the matching preflight is complete.
 # Server first, then pgmac01 canary, then one explicitly selected worker at a time.
 # Require fresh encrypted SQLite + token backups and independently accessible
 # recovery keys; allow running CI jobs to finish before any node drain.
-# EmptyDir deletion is fail-closed here and must be reviewed per node.
+# EmptyDir deletion is enabled for reviewed temporary data; re-review each node.
 # Stop on blocked eviction or stuck termination. Do not bypass PDBs.
 # Minor rollback requires a matching datastore/token snapshot plus K3s binary;
 # merely reverting the version field is not a valid rollback procedure.
@@ -43,7 +43,7 @@ spec:
   cordon: true
   upgrade:
     # SUC injects `version` as the image tag at job-creation time, e.g.
-    # rancher/k3s-upgrade:v1.34.13-k3s1 (note: `+` becomes `-`). Renovate
+    # rancher/k3s-upgrade:v1.36.7-k3s1 (note: `+` becomes `-`). Renovate
     # cannot track an implicit tag — bump `version:` above when upgrading.
     image: rancher/k3s-upgrade
 ---

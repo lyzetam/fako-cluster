@@ -17,4 +17,3 @@ resources:
   #                   # Workflow/CronWorkflow/WorkflowTemplate CRs cluster-wide) and is now retired.
   - system-upgrade-controller
   # - newrelic
-  - k3s-upgrade-validation
