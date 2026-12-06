@@ -43,7 +43,7 @@ spec:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: upgrade-probe-pgmac01-136
+  name: upgrade-probe-pglenovo02-136
   namespace: k3s-upgrade-validation
 spec:
   backoffLimit: 0
@@ -56,7 +56,7 @@ spec:
       restartPolicy: Never
       automountServiceAccountToken: false
       nodeSelector:
-        kubernetes.io/hostname: pgmac01
+        kubernetes.io/hostname: pglenovo02
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
