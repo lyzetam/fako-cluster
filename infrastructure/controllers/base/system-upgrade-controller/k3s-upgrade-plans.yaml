@@ -57,13 +57,13 @@ metadata:
 spec:
   # === Edit these two fields to drive an upgrade ===
   version: v1.34.13+k3s1
-  concurrency: 1   # pglenovo01: canary soak passed; active builds completed.
+  concurrency: 0   # ThinkPad01 cordoned; wait for newly assigned CI jobs to finish.
   # =================================================
   # Canary only. Advance this hostname explicitly after each node passes validation.
   nodeSelector:
     matchExpressions:
       - { key: node-role.kubernetes.io/control-plane, operator: DoesNotExist }
-      - { key: kubernetes.io/hostname, operator: In, values: [pglenovo01] }
+      - { key: kubernetes.io/hostname, operator: In, values: [thinkpad01] }
   serviceAccountName: system-upgrade
   # Gate: wait for the k3s-server Plan to complete before agents start.
   prepare:
