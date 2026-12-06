@@ -56,6 +56,17 @@ data:
             if name == "UNVRBackup" and now - latest > limit:
                 print("STALE UNVRBackup: no camera uploads within", limit / 3600, "hours")
                 failed = True
+            if name == "UNVRBackup":
+                # A newly uploaded October clip must not hide a December gap.
+                # Include two preceding UTC dates to allow the daily schedule
+                # and Eastern/UTC boundary; upload age is checked separately.
+                today = dt.datetime.fromtimestamp(now, dt.timezone.utc).date()
+                recent = tuple(MAIN + "UNVRBackup/UniFi/UniFi-Protect_" +
+                               (today - dt.timedelta(days=i)).isoformat() + "/"
+                               for i in range(3))
+                if not any(item["Key"].startswith(recent) for item in items):
+                    print("STALE UNVRBackup: recent recording-date folders are absent; old backfill uploads do not count")
+                    failed = True
         if not any(obj["Size"] > 0 for obj in personal):
             print("MISSING personal backup: no nonempty objects in S3")
             failed = True

@@ -24,7 +24,7 @@ class BackupChecks(unittest.TestCase):
 
     def objects(self):
         stamp = check.dt.datetime.fromtimestamp(self.now, check.dt.timezone.utc).isoformat()
-        return [{"Key": check.MAIN + name + "/file", "Size": 1, "LastModified": stamp}
+        return [{"Key": check.MAIN + name + ("/UniFi/UniFi-Protect_" + stamp[:10] + "/file" if name == "UNVRBackup" else "/file"), "Size": 1, "LastModified": stamp}
                 for name in check.EXPECTED]
 
     def test_unchanged_personal_files_do_not_trigger_age_failure(self):
@@ -38,6 +38,11 @@ class BackupChecks(unittest.TestCase):
     def test_missing_new_share_and_personal_backup_fail(self):
         self.assertTrue(check.check_cloud(self.objects()[:-1], [{"Size": 1}], self.now, 172800))
         self.assertTrue(check.check_cloud(self.objects(), [], self.now, 172800))
+
+    def test_fresh_upload_of_old_recording_does_not_hide_current_gap(self):
+        objects = self.objects()
+        next(o for o in objects if "/UNVRBackup/" in o["Key"])["Key"] = check.MAIN + "UNVRBackup/UniFi/UniFi-Protect_2020-01-01/file"
+        self.assertTrue(check.check_cloud(objects, [{"Size": 1}], self.now, 172800))
 
     def test_old_missing_file_not_hidden_by_another_present_file(self):
         with tempfile.TemporaryDirectory() as directory:
