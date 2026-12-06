@@ -102,3 +102,18 @@ spec:
       - name: data
         persistentVolumeClaim:
           claimName: upgrade-probe-data
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: upgrade-certificate-135
+  namespace: k3s-upgrade-validation
+spec:
+  secretName: upgrade-test-tls-135
+  dnsNames:
+  - upgrade-validation.invalid
+  issuerRef:
+    name: upgrade-selfsigned
+  privateKey:
+    algorithm: ECDSA
+    size: 256
