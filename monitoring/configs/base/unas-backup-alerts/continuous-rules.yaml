@@ -40,4 +40,4 @@ spec:
             component: unvr-continuous-backup
           annotations:
             summary: "Continuous recording backup or its monitor has no successful run in 30m"
-            description: "Both run every ten minutes. Check scheduling, image pulls, credentials and connectivity for {{ $labels.cronjob }}. Failure alerts and lack of successful runs are independent."
+            description: "The exporter resumes after each bounded run; coverage checks run every ten minutes. Check scheduling, image pulls, credentials and connectivity for {{ $labels.cronjob }}. Failure alerts and lack of successful runs are independent."
