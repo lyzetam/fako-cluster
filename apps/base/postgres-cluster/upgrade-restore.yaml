@@ -1,0 +1,91 @@
+# Temporary upgrade rehearsal. Separate PVC; no application traffic or backups.
+# Remove the Cluster and its test PVC after recovery validation completes.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-upgrade-restore-isolation
+  namespace: postgres
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/cluster: postgres-upgrade-restore
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: cnpg-system
+      ports:
+        - {protocol: TCP, port: 8000}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    # S3 HTTPS and Kubernetes API only; no connections to production PostgreSQL.
+    - ports:
+        - {protocol: TCP, port: 443}
+        - {protocol: TCP, port: 6443}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: postgres-upgrade-restore
+  namespace: postgres
+  labels:
+    maintenance-purpose: upgrade-restore-test
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:16.14
+  enableSuperuserAccess: false
+  affinity:
+    nodeSelector:
+      kubernetes.io/hostname: zz-macbookpro
+    tolerations:
+      - key: node-role.kubernetes.io/control-plane
+        operator: Exists
+        effect: NoSchedule
+  storage:
+    size: 50Gi
+    storageClass: nfs-postgres-v2
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: '1'
+      memory: 2Gi
+  postgresql:
+    parameters:
+      shared_buffers: 128MB
+      max_connections: '200'
+      max_worker_processes: '32'
+      max_replication_slots: '32'
+    pg_hba:
+      - host all all all reject
+  bootstrap:
+    recovery:
+      source: production-backup
+      recoveryTarget:
+        backupID: 20261206T050001
+        targetImmediate: true
+  externalClusters:
+    - name: production-backup
+      barmanObjectStore:
+        destinationPath: s3://fako-cluster-postgres-backups/cnpg/
+        serverName: postgres-cluster
+        s3Credentials:
+          accessKeyId:
+            name: s3-backup-secret
+            key: AWS_ACCESS_KEY_ID
+          secretAccessKey:
+            name: s3-backup-secret
+            key: AWS_SECRET_ACCESS_KEY
+          region:
+            name: s3-backup-secret
+            key: AWS_DEFAULT_REGION
+        wal:
+          maxParallel: 2
