@@ -1,4 +1,4 @@
-# Staged K3s upgrade, prepared 2026-12-06; paused pending recovery preflight.
+# Staged K3s upgrade: all six nodes patched to v1.34.13+k3s1 on 2026-12-06.
 # Full destination: v1.37.3+k3s1, with compatibility gates before each minor.
 # First checkpoint: v1.34.13+k3s1, then 1.35.11, 1.36.7, and 1.37.3.
 # Keep both Plans at concurrency 0 until the matching preflight is complete.
@@ -57,13 +57,13 @@ metadata:
 spec:
   # === Edit these two fields to drive an upgrade ===
   version: v1.34.13+k3s1
-  concurrency: 1   # Last patch worker; CI idle, primary elsewhere, Langfuse ownership fix verified.
+  concurrency: 0   # Patch pass complete; validate workloads before the next minor.
   # =================================================
   # Canary only. Advance this hostname explicitly after each node passes validation.
   nodeSelector:
     matchExpressions:
       - { key: node-role.kubernetes.io/control-plane, operator: DoesNotExist }
-      - { key: kubernetes.io/hostname, operator: In, values: [thinkpad02] }
+      - { key: kubernetes.io/hostname, operator: In, values: [pgmac01] }
   serviceAccountName: system-upgrade
   # Gate: wait for the k3s-server Plan to complete before agents start.
   prepare:
