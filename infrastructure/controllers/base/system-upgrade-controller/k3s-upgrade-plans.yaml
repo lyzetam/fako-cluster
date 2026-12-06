@@ -57,7 +57,7 @@ metadata:
 spec:
   # === Edit these two fields to drive an upgrade ===
   version: v1.34.13+k3s1
-  concurrency: 0   # ThinkPad01 cordoned; wait for newly assigned CI jobs to finish.
+  concurrency: 1   # ThinkPad01: CI completed; PostgreSQL replica healthy, primary elsewhere.
   # =================================================
   # Canary only. Advance this hostname explicitly after each node passes validation.
   nodeSelector:
