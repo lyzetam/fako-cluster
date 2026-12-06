@@ -60,6 +60,20 @@ spec:
     template:
       spec:
         priorityClassName: ci-runner
+        # Incident workaround, 2026-12-05: runners must reach github.com to
+        # pick up and run jobs; thinkpad01/thinkpad02 pod egress is broken
+        # (TLS stalls "awaiting headers"). Keep CI runners off them.
+        # TODO: revert once thinkpad egress is verified healthy.
+        affinity:
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+                - matchExpressions:
+                    - key: kubernetes.io/hostname
+                      operator: NotIn
+                      values:
+                        - thinkpad01
+                        - thinkpad02
         containers:
           - name: runner
             image: ghcr.io/actions/actions-runner:2.338.2

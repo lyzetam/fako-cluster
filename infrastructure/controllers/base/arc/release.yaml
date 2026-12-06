@@ -23,6 +23,20 @@ spec:
     remediation:
       retries: 3
   values:
+    # Incident workaround, 2026-12-05: thinkpad01/thinkpad02 pod egress to the
+    # internet is broken (api.github.com POSTs stall "awaiting headers"), and
+    # the controller must reach api.github.com to mint runner JIT tokens.
+    # TODO: revert once thinkpad egress is verified healthy.
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: kubernetes.io/hostname
+                  operator: NotIn
+                  values:
+                    - thinkpad01
+                    - thinkpad02
     resources:
       limits:
         cpu: 500m

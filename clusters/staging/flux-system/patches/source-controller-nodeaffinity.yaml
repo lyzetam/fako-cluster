@@ -1,0 +1,25 @@
+# Incident workaround, 2026-12-05: pod egress to the internet is broken on
+# thinkpad01 and thinkpad02 (TLS sessions stall after connect — controller
+# POSTs to api.github.com and Alloy posts to stats.grafana.org time out
+# "awaiting headers", while pglenovo01 works). source-controller must be able
+# to reach github.com/ghcr.io to fetch sources, so keep it off those nodes
+# until the host-level network fault is fixed. TODO: revert once thinkpad
+# egress is verified healthy.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: source-controller
+  namespace: flux-system
+spec:
+  template:
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: NotIn
+                    values:
+                      - thinkpad01
+                      - thinkpad02
