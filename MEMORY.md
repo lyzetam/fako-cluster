@@ -1,5 +1,18 @@
 # Project memory
 
+## K3s 1.36 checkpoint — 2026-12-06
+
+All six nodes reached v1.36.7+k3s1 through sequential 1.34.13, 1.35.11 and 1.36.7 passes. Both System Upgrade Controller Plans are paused at concurrency 0. Keep the explicit single-node selector and PDB-respecting drain. Data-bearing emptyDir pods are deliberately excluded; this procedure restarts K3s without rebooting the hosts.
+
+The requested latest 1.37.3 remains held at the compatibility gate: cert-manager 1.21 supports through Kubernetes 1.36, and CloudNativePG 1.30 lists 1.37 as tested but unsupported. Recheck the published matrices before the next minor. CloudNativePG is now 1.30.2 (chart 0.29.2), with PostgreSQL 16.14 unchanged. Primary updates use switchover; restart waited on long-lived clients. External Secrets is 2.13.0, the last release listed as tested on 1.36, but EOL under upstream's latest-minor-only policy. All 94 previously healthy secrets passed fresh synchronization; the same three earlier failures remain.
+
+CI stays enabled: ARC minRunners 0/maxRunners 15, both ThinkPads untainted. The canary and final real CI runs passed, with representative successful test/build jobs verified across all five workers. Requested application pauses and all 19 associated retained PVC identities were preserved.
+
+Final SQLite/token snapshot 20261206-173741 and the matching server binary/configuration archive are encrypted and verified off the NAS. An isolated 1.36.7 API restore recovered all six node records. Temporary probe and restore resources/data were removed. Evidence and recovery copies are local under Documents/Codex/2026-12-05/k3s-upgrade; see upgrade-result.md for the full result and remaining baseline issues.
+
+NFS CSI automatic DeleteVolume omitted the storage class's nfsvers=3,nolock options and failed its cleanup mount. The disposable probe was cleaned by verifying its sentinel, unlinking that file, removing the empty test directory, and deleting the Released PV under Retain. Production mounts and retained-data tests passed. Do not infer that automatic volume deletion is validated.
+
+
 ## UniFi native-only backups — 2026-12-06
 
 The user explicitly requested one native UniFi-to-AWS backup and no custom backup code. The custom event exporter, continuous-recording exporter, coverage checks, NAS check jobs and their alerts are retired from GitOps. Do not redeploy them without a new explicit request. Their source history and existing S3 objects are preserved. The removed read-only NAS volumes used Retain; no NAS files are deleted.
