@@ -1,0 +1,162 @@
+# Default deny for every pod in the namespace, then explicit allows. Only the
+# worker may reach Postgres/WhisperX/Ollama; only the MCPs may be reached by
+# labelled client namespaces; only WhisperX may pull models from the internet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: recording-archive
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: recording-archive
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: recording-archive-schema
+  namespace: recording-archive
+spec:
+  podSelector:
+    matchLabels:
+      app: recording-archive-schema
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: postgres
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: recording-archive-worker
+  namespace: recording-archive
+spec:
+  podSelector:
+    matchLabels:
+      app: recording-archive-worker
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: postgres
+      ports:
+        - protocol: TCP
+          port: 5432
+    - to:
+        - podSelector:
+            matchLabels:
+              app: whisperx
+      ports:
+        - protocol: TCP
+          port: 8000
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: apisix
+          podSelector:
+            matchLabels:
+              app: apisix
+      ports:
+        - protocol: TCP
+          port: 9080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: whisperx
+  namespace: recording-archive
+spec:
+  podSelector:
+    matchLabels:
+      app: whisperx
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: recording-archive-worker
+      ports:
+        - protocol: TCP
+          port: 8000
+  egress:
+    # HuggingFace model downloads. No fixed public range exists.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mcp-servers
+  namespace: recording-archive
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values:
+          - mcp-archive
+          - mcp-viaim
+          - mcp-plaud
+          - mcp-fieldy
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # MCP clients opt in by labelling their namespace
+    # archive-mcp-access=true. No namespace carries it yet; port-forward is
+    # the initial access path.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              archive-mcp-access: "true"
+      ports:
+        - protocol: TCP
+          port: 8000
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: postgres
+      ports:
+        - protocol: TCP
+          port: 5432

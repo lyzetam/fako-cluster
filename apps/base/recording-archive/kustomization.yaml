@@ -1,0 +1,25 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: recording-archive
+
+resources:
+  - namespace.yaml
+  - aws-credentials-secret.yaml
+  - secret-store.yaml
+  - external-secret-dockerhub.yaml
+  - external-secret-postgres.yaml       # postgres/app-user -> workers + schema
+  - external-secret-mcp-readonly.yaml   # postgres/archive-readonly -> MCPs (create first)
+  - external-secret-ollama.yaml         # apisix/cluster-key -> Ollama gateway
+  - configmap.yaml
+  - migration-job.yaml
+  - worker-cronjob.yaml
+  - whisperx.yaml
+  - mcp.yaml
+  - networkpolicy.yaml
+  - alerts.yaml
+
+labels:
+  - pairs:
+      app.kubernetes.io/instance: production
+      app.kubernetes.io/part-of: recording-archive

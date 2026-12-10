@@ -13,16 +13,18 @@ data:
         listen 8080;
         server_name _;
 
-        # Vault notes can be large; the default 1m would truncate a long
-        # transcript write with a 413 that reads like an app bug.
-        client_max_body_size 32m;
+        # Notes and audio share this path. obsidian-vault-api accepts binary
+        # bodies up to 2GB; a 32m cap here would reject Plaud/viaim audio
+        # with a 413 that reads like an app bug.
+        client_max_body_size 2g;
 
         # These timeouts are generous on purpose. The upstream is a laptop-class
         # host on the LAN serving a filesystem walk, not a datacentre service —
-        # a listing of fieldy/conversations covers 12,458 files.
+        # a listing of fieldy/conversations covers 12,458 files, and a large
+        # audio upload must not be cut off mid-write.
         proxy_connect_timeout 15s;
-        proxy_send_timeout    120s;
-        proxy_read_timeout    120s;
+        proxy_send_timeout    300s;
+        proxy_read_timeout    300s;
 
         location = /healthz {
             access_log off;

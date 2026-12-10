@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: plaud-config
+  namespace: plaud
+data:
+  HOME: "/tmp"
+  DATABASE_HOST: "postgres-cluster-rw.postgres.svc.cluster.local"
+  DATABASE_PORT: "5432"
+  DATABASE_NAME: "plaud"
+
+  # The AWS secret the app writes the rotated refresh token back to.
+  AWS_SECRETS_PLAUD_TOKEN_ID: "plaud/oauth-tokens"
+
+  # 48h trailing window against a 24h schedule: one missed run loses nothing,
+  # and the upserts are idempotent.
+  PLAUD_HOURS_BACK: "48"
+
+  # Vault copy via the gateway. The gateway is the only workload that knows
+  # the vault host; the caller's API key remains the authority.
+  PLAUD_VAULT_MODE: "obsidian-api"
+  PLAUD_VAULT_REL_ROOT: "Plaud"
+  OBSIDIAN_API_URL: "http://vault-gateway.vault-gateway.svc.cluster.local:8080"

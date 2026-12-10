@@ -1,0 +1,145 @@
+# Transcribes queued audio and generates summaries. `--once` drains every
+# currently claimable job and exits nonzero if any claimed job failed, so a
+# failed CronJob is the alert. No LLM turn is involved in scheduling.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: recording-archive-worker
+  namespace: recording-archive
+  labels:
+    app: recording-archive-worker
+spec:
+  schedule: "*/15 * * * *"
+  timeZone: "UTC"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  startingDeadlineSeconds: 600
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      # A pass drains every claimable job; a CPU WhisperX backlog can take
+      # hours. Forbid keeps the next schedule from overlapping this one.
+      activeDeadlineSeconds: 21600
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app: recording-archive-worker
+        spec:
+          restartPolicy: Never
+          imagePullSecrets:
+            - name: dockerhub-secret
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            # The schema Job and this CronJob are applied together; this wait
+            # is what makes "schema before workers" true on the first deploy.
+            - name: wait-for-schema
+              image: lzetam/recording-archive:0.1.0
+              imagePullPolicy: IfNotPresent
+              command: ["python", "-c"]
+              args:
+                - |
+                  import os
+                  import sys
+                  import time
+
+                  import psycopg
+
+                  for attempt in range(60):
+                      try:
+                          with psycopg.connect(
+                              host=os.environ["DATABASE_HOST"],
+                              port=os.environ.get("DATABASE_PORT", "5432"),
+                              dbname=os.environ["DATABASE_NAME"],
+                              user=os.environ["DATABASE_USER"],
+                              password=os.environ["DATABASE_PASSWORD"],
+                              connect_timeout=5,
+                          ) as conn:
+                              with conn.cursor() as cur:
+                                  cur.execute(
+                                      "SELECT to_regclass('public.audio_assets'),"
+                                      " to_regclass('public.transcription_jobs'),"
+                                      " to_regclass('public.summary_jobs')"
+                                  )
+                                  found = cur.fetchone()
+                          if all(found):
+                              print("archive schema is ready", flush=True)
+                              sys.exit(0)
+                          print(f"waiting for archive schema: {found}", flush=True)
+                      except Exception as exc:
+                          print(
+                              f"waiting for postgres: {type(exc).__name__}: {exc}",
+                              flush=True,
+                          )
+                      time.sleep(5)
+                  raise SystemExit("archive schema did not become ready")
+              envFrom:
+                - configMapRef:
+                    name: recording-archive-config
+                - secretRef:
+                    name: postgres-credentials-env
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 200m
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          containers:
+            - name: worker
+              image: lzetam/recording-archive:0.1.0
+              imagePullPolicy: IfNotPresent
+              # scripts/worker.py in the source repo is a thin wrapper; the
+              # image ships the module, not the scripts directory.
+              command: ["python", "-m", "recording_archive.worker", "--once"]
+              env:
+                - name: HOME
+                  value: /tmp
+                - name: WORKER_ID
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.name
+              envFrom:
+                - configMapRef:
+                    name: recording-archive-config
+                - secretRef:
+                    name: postgres-credentials-env
+                - secretRef:
+                    name: apisix-gateway-env
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                limits:
+                  cpu: "1"
+                  memory: 1Gi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 64Mi

@@ -10,7 +10,9 @@ resources:
   - external-secret-dockerhub.yaml
   - external-secret-fieldy-api.yaml
   - external-secret-obsidian.yaml
+  - external-secret-postgres.yaml
   - networkpolicy.yaml
+  - pvc.yaml
   - cronjob.yaml
 
 labels:

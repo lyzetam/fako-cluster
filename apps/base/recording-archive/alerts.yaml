@@ -1,0 +1,130 @@
+# The monitoring stack selects PrometheusRules in every namespace
+# (ruleNamespaceSelector: {}), so this app-local rule is picked up without
+# touching monitoring/configs.
+#
+# Queue depth is intentionally not alerted here yet: the worker does not
+# expose Prometheus metrics and no Postgres exporter publishes
+# transcription_jobs/summary_jobs status. Failed jobs and missed schedules
+# are the supported signals until that metric exists.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: recording-archive-alerts
+  namespace: recording-archive
+  labels:
+    release: kube-prometheus-stack
+    app: recording-archive
+    prometheus.io/rule: "true"
+spec:
+  groups:
+    - name: recording.archive.alerts
+      interval: 60s
+      rules:
+        - alert: RecordingArchiveIngestionJobFailed
+          expr: |
+            sum by (namespace, job_name) (
+              kube_job_failed{
+                namespace=~"recording-archive|plaud|fieldy|viaim",
+                condition="true"
+              }
+            ) > 0
+          for: 5m
+          labels:
+            severity: critical
+            component: recording-archive
+          annotations:
+            summary: "A recording archive ingestion/worker job failed"
+            description: "Job {{ $labels.namespace }}/{{ $labels.job_name }} failed. Check its logs; the run was incomplete and must not be treated as a successful archive pass."
+        - alert: RecordingArchiveWorkerNotScheduled
+          expr: |
+            (
+              (time() - max_over_time(
+                kube_cronjob_status_last_schedule_time{
+                  namespace="recording-archive",
+                  cronjob="recording-archive-worker"
+                }[24h]
+              ) > 7200)
+              and
+              (max_over_time(
+                kube_cronjob_status_active{
+                  namespace="recording-archive",
+                  cronjob="recording-archive-worker"
+                }[15m]
+              ) == 0)
+            )
+            or absent_over_time(
+              kube_cronjob_status_last_schedule_time{
+                namespace="recording-archive",
+                cronjob="recording-archive-worker"
+              }[24h]
+            )
+          for: 15m
+          labels:
+            severity: critical
+            component: recording-archive
+          annotations:
+            summary: "The recording-archive worker has not been scheduled"
+            description: "No worker Job has been created in over 2 hours. Queued audio will not be transcribed until the CronJob runs again."
+        - alert: PlaudPullerNotScheduled
+          expr: |
+            (time() - max_over_time(
+              kube_cronjob_status_last_schedule_time{
+                namespace="plaud",
+                cronjob="plaud-puller"
+              }[48h]
+            ) > 93600)
+            or absent_over_time(
+              kube_cronjob_status_last_schedule_time{
+                namespace="plaud",
+                cronjob="plaud-puller"
+              }[48h]
+            )
+          for: 1h
+          labels:
+            severity: critical
+            component: plaud
+          annotations:
+            summary: "The Plaud puller has not been scheduled"
+            description: "No Plaud CronJob has been created in over 26 hours. The rotating refresh token is not being advanced and new recordings are not archived."
+        - alert: ViaimPullerNotScheduled
+          expr: |
+            (time() - max_over_time(
+              kube_cronjob_status_last_schedule_time{
+                namespace="viaim",
+                cronjob=~"viaim-fdx-85landry|viaim-as-landryzetam"
+              }[24h]
+            ) > 10800)
+            or absent_over_time(
+              kube_cronjob_status_last_schedule_time{
+                namespace="viaim",
+                cronjob=~"viaim-fdx-85landry|viaim-as-landryzetam"
+              }[24h]
+            )
+          for: 1h
+          labels:
+            severity: critical
+            component: viaim
+          annotations:
+            summary: "A viaim account puller has not been scheduled"
+            description: "No Job for {{ $labels.cronjob }} has been created in over 3 hours."
+        - alert: FieldyPullerNotScheduled
+          expr: |
+            (time() - max_over_time(
+              kube_cronjob_status_last_schedule_time{
+                namespace="fieldy",
+                cronjob="fieldy-puller"
+              }[24h]
+            ) > 28800)
+            or absent_over_time(
+              kube_cronjob_status_last_schedule_time{
+                namespace="fieldy",
+                cronjob="fieldy-puller"
+              }[24h]
+            )
+          for: 1h
+          labels:
+            severity: warning
+            component: fieldy
+          annotations:
+            summary: "The Fieldy puller has not been scheduled"
+            description: "No Fieldy CronJob has been created in over 8 hours."

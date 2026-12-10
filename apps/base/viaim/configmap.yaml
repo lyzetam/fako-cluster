@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: viaim-config
+  namespace: viaim
+data:
+  # scrape.js dates recordings by local time; the VM routine pinned this too.
+  TZ: "America/New_York"
+  HOME: "/tmp"
+
+  # All persistent state lives on the shared PVC, split by purpose and (for
+  # browser profiles) by account.
+  VIAIM_STATE_DIR: "/var/lib/viaim/state"
+  VIAIM_TRANSCRIPT_DIR: "/var/lib/viaim/transcripts"
+  VIAIM_AUDIO_DIR: "/var/lib/viaim/audio"
+
+  # Vault writes go through the gateway. VIAIM_VAULT_TOKEN comes from
+  # viaim-vault-env, not from the image.
+  VIAIM_VAULT: "api"
+  VIAIM_VAULT_URL: "http://vault-gateway.vault-gateway.svc.cluster.local:8080"

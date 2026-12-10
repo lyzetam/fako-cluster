@@ -1,0 +1,15 @@
+# One volume, split by purpose. Each account job gets its own
+# VIAIM_PROFILE_DIR under profiles/, and the init container creates the
+# writable layout before Chromium starts.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: viaim-data
+  namespace: viaim
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: nfs-csi-v2
+  resources:
+    requests:
+      storage: 20Gi

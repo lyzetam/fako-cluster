@@ -1,0 +1,413 @@
+# Read-only MCP servers. Each is a ClusterIP service only; there is no Ingress
+# and no public exposure. All four share the recording_archive.mcp query
+# module and differ only in the source they are bound to.
+#
+# The `postgres/archive-readonly` secret referenced by external-secret-mcp-
+# readonly.yaml must exist before these pods can start.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-archive
+  namespace: recording-archive
+  labels:
+    app: mcp-archive
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mcp-archive
+  template:
+    metadata:
+      labels:
+        app: mcp-archive
+    spec:
+      imagePullSecrets:
+        - name: dockerhub-secret
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mcp
+          image: lzetam/recording-archive:0.1.0
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-c"]
+          args:
+            - |
+              from recording_archive.mcp.server import build_server
+
+              build_server(None).run(transport="streamable-http", host="0.0.0.0", port=8000)
+          env:
+            - name: HOME
+              value: /tmp
+            - name: FASTMCP_HOST
+              value: "0.0.0.0"
+            - name: FASTMCP_PORT
+              value: "8000"
+          envFrom:
+            - secretRef:
+                name: archive-readonly-env
+          ports:
+            - name: http
+              containerPort: 8000
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          startupProbe:
+            tcpSocket:
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            tcpSocket:
+              port: 8000
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            tcpSocket:
+              port: 8000
+            periodSeconds: 30
+            timeoutSeconds: 5
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-archive
+  namespace: recording-archive
+  labels:
+    app: mcp-archive
+spec:
+  type: ClusterIP
+  selector:
+    app: mcp-archive
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-viaim
+  namespace: recording-archive
+  labels:
+    app: mcp-viaim
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mcp-viaim
+  template:
+    metadata:
+      labels:
+        app: mcp-viaim
+    spec:
+      imagePullSecrets:
+        - name: dockerhub-secret
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mcp
+          image: lzetam/recording-archive:0.1.0
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-c"]
+          args:
+            - |
+              from recording_archive.mcp.server import build_server
+
+              build_server("viaim").run(transport="streamable-http", host="0.0.0.0", port=8000)
+          env:
+            - name: HOME
+              value: /tmp
+            - name: FASTMCP_HOST
+              value: "0.0.0.0"
+            - name: FASTMCP_PORT
+              value: "8000"
+          envFrom:
+            - secretRef:
+                name: archive-readonly-env
+          ports:
+            - name: http
+              containerPort: 8000
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          startupProbe:
+            tcpSocket:
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            tcpSocket:
+              port: 8000
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            tcpSocket:
+              port: 8000
+            periodSeconds: 30
+            timeoutSeconds: 5
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-viaim
+  namespace: recording-archive
+  labels:
+    app: mcp-viaim
+spec:
+  type: ClusterIP
+  selector:
+    app: mcp-viaim
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-plaud
+  namespace: recording-archive
+  labels:
+    app: mcp-plaud
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mcp-plaud
+  template:
+    metadata:
+      labels:
+        app: mcp-plaud
+    spec:
+      imagePullSecrets:
+        - name: dockerhub-secret
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mcp
+          image: lzetam/recording-archive:0.1.0
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-c"]
+          args:
+            - |
+              from recording_archive.mcp.server import build_server
+
+              build_server("plaud").run(transport="streamable-http", host="0.0.0.0", port=8000)
+          env:
+            - name: HOME
+              value: /tmp
+            - name: FASTMCP_HOST
+              value: "0.0.0.0"
+            - name: FASTMCP_PORT
+              value: "8000"
+          envFrom:
+            - secretRef:
+                name: archive-readonly-env
+          ports:
+            - name: http
+              containerPort: 8000
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          startupProbe:
+            tcpSocket:
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            tcpSocket:
+              port: 8000
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            tcpSocket:
+              port: 8000
+            periodSeconds: 30
+            timeoutSeconds: 5
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-plaud
+  namespace: recording-archive
+  labels:
+    app: mcp-plaud
+spec:
+  type: ClusterIP
+  selector:
+    app: mcp-plaud
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-fieldy
+  namespace: recording-archive
+  labels:
+    app: mcp-fieldy
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mcp-fieldy
+  template:
+    metadata:
+      labels:
+        app: mcp-fieldy
+    spec:
+      imagePullSecrets:
+        - name: dockerhub-secret
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mcp
+          image: lzetam/recording-archive:0.1.0
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-c"]
+          args:
+            - |
+              from recording_archive.mcp.server import build_server
+
+              build_server("fieldy").run(transport="streamable-http", host="0.0.0.0", port=8000)
+          env:
+            - name: HOME
+              value: /tmp
+            - name: FASTMCP_HOST
+              value: "0.0.0.0"
+            - name: FASTMCP_PORT
+              value: "8000"
+          envFrom:
+            - secretRef:
+                name: archive-readonly-env
+          ports:
+            - name: http
+              containerPort: 8000
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          startupProbe:
+            tcpSocket:
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            tcpSocket:
+              port: 8000
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            tcpSocket:
+              port: 8000
+            periodSeconds: 30
+            timeoutSeconds: 5
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-fieldy
+  namespace: recording-archive
+  labels:
+    app: mcp-fieldy
+spec:
+  type: ClusterIP
+  selector:
+    app: mcp-fieldy
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      protocol: TCP
