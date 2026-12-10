@@ -1,0 +1,22 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: plaud
+
+resources:
+  - namespace.yaml
+  - aws-credentials-secret.yaml
+  - secret-store.yaml
+  - external-secret-dockerhub.yaml
+  - external-secret-postgres.yaml       # postgres/app-user -> DATABASE_*
+  - external-secret-obsidian.yaml       # obsidian/api -> vault key (legacy)
+  - external-secret-plaud-oauth.yaml    # plaud/oauth-tokens -> refresh token
+  - external-secret-plaud-aws.yaml      # plaud/aws-credentials -> write-back IAM
+  - configmap.yaml
+  - networkpolicy.yaml
+  - cronjob.yaml
+
+labels:
+  - pairs:
+      app.kubernetes.io/instance: production
+      app.kubernetes.io/part-of: plaud

@@ -1,5 +1,6 @@
-# fieldy-puller egress: DNS, the Obsidian vault via vault-gateway, and public
-# HTTPS to the Fieldy API.
+# fieldy-puller: DNS, the Obsidian vault via vault-gateway, Postgres for
+# archive publishing, and public HTTPS to the Fieldy API. Ingress is denied;
+# the puller is a batch client only.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -10,6 +11,7 @@ spec:
     matchLabels:
       app: fieldy-puller
   policyTypes:
+    - Ingress
     - Egress
   egress:
     # DNS
@@ -38,6 +40,14 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+    # Shared Postgres archive (plaud database).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: postgres
+      ports:
+        - protocol: TCP
+          port: 5432
     # Fieldy public API (api.fieldy.ai) — public HTTPS, no fixed IP range.
     - to:
         - ipBlock:

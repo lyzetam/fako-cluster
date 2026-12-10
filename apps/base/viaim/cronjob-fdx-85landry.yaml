@@ -1,0 +1,135 @@
+# One account per CronJob: each has its own credentials, browser profile and
+# schedule slot. This replaces the LLM-gated OpenMausBot/VM routine with a
+# deterministic pull.
+#
+# FIRST RUN MAY NEED PROFILE SEEDING. Headless auto-login only handles
+# email/password forms; if viaim presents Google SSO/2FA, seed
+# VIAIM_PROFILE_DIR by copying the existing logged-in `.pw-profile-fdx-85landry`
+# into the PVC subPath `profiles/fdx-85landry`, or run the image's login.js
+# interactively once. The job fails loudly until the session works.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: viaim-fdx-85landry
+  namespace: viaim
+  labels:
+    app: viaim-puller
+    viaim.kubernetes.io/account: fdx-85landry
+spec:
+  schedule: "8,38 * * * *"
+  timeZone: "UTC"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  startingDeadlineSeconds: 600
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      # The first run may also work through an audio/archive backlog.
+      activeDeadlineSeconds: 7200
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app: viaim-puller
+            viaim.kubernetes.io/account: fdx-85landry
+        spec:
+          restartPolicy: Never
+          imagePullSecrets:
+            - name: dockerhub-secret
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            # The Playwright base image's pwuser is uid/gid 1001.
+            runAsUser: 1001
+            runAsGroup: 1001
+            fsGroup: 1001
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            # The PVC is shared, so create the writable directory layout
+            # before the browser starts. Running as 1001 makes the new
+            # directories owned by pwuser without needing root.
+            - name: init-dirs
+              image: lzetam/viaim:v1.8.0
+              imagePullPolicy: IfNotPresent
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  mkdir -p \
+                    /var/lib/viaim/state \
+                    /var/lib/viaim/transcripts \
+                    /var/lib/viaim/audio \
+                    /var/lib/viaim/profiles/fdx-85landry
+                  chown 1001:1001 \
+                    /var/lib/viaim/state \
+                    /var/lib/viaim/transcripts \
+                    /var/lib/viaim/audio \
+                    /var/lib/viaim/profiles/fdx-85landry
+                  chmod 0775 \
+                    /var/lib/viaim/state \
+                    /var/lib/viaim/transcripts \
+                    /var/lib/viaim/audio \
+                    /var/lib/viaim/profiles/fdx-85landry
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: data
+                  mountPath: /var/lib/viaim
+          containers:
+            - name: puller
+              image: lzetam/viaim:v1.8.0
+              imagePullPolicy: IfNotPresent
+              workingDir: /app
+              # archive-once.sh is the image's deterministic entrypoint:
+              # scrape -> audio -> raw push -> Postgres/mm1 archive. It exits
+              # nonzero if any stage fails and never invokes an LLM.
+              command: ["/bin/bash", "/app/bin/archive-once.sh"]
+              env:
+                - name: VIAIM_ACCOUNTS
+                  value: "fdx-85landry"
+                - name: VIAIM_ACCOUNT
+                  value: "fdx-85landry"
+                # Account-specific base; the app appends
+                # .pw-profile-<account> inside it.
+                - name: VIAIM_PROFILE_DIR
+                  value: "/var/lib/viaim/profiles/fdx-85landry"
+              envFrom:
+                - configMapRef:
+                    name: viaim-config
+                - secretRef:
+                    name: viaim-postgres-env
+                - secretRef:
+                    name: viaim-vault-env
+                - secretRef:
+                    name: viaim-fdx-85landry-env
+              resources:
+                requests:
+                  cpu: 500m
+                  memory: 1Gi
+                limits:
+                  cpu: "2"
+                  memory: 3Gi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: data
+                  mountPath: /var/lib/viaim
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: viaim-data
+            - name: tmp
+              emptyDir:
+                sizeLimit: 1Gi

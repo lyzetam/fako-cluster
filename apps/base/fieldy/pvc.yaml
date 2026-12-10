@@ -1,0 +1,15 @@
+# Durable state for daily.py (cursors/checkpoints/publish state). The old
+# CronJob had no writable state directory, so an interrupted run could not be
+# resumed or audited after the pod disappeared.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: fieldy-state
+  namespace: fieldy
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: nfs-csi-v2
+  resources:
+    requests:
+      storage: 1Gi

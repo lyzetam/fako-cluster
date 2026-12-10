@@ -1,0 +1,85 @@
+# Restores the Plaud daily puller, now with audio archiving and late-refresh
+# behaviour from plaud v0.2.0.
+#
+# SINGLE REFRESHER: Plaud rotates its OAuth refresh token on every use and
+# invalidates the old one immediately. This CronJob is the only process that
+# may refresh the credential. concurrencyPolicy Forbid prevents overlapping
+# schedules and backoffLimit 0 prevents an automatic second attempt from
+# racing the first one's write-back. The rotated token is persisted to
+# `plaud/oauth-tokens` before the process exits.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: plaud-puller
+  namespace: plaud
+  labels:
+    app: plaud-puller
+    plaud.kubernetes.io/token-owner: sole-refresher
+spec:
+  schedule: "0 15 * * *"
+  timeZone: "UTC"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  startingDeadlineSeconds: 600
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 3600
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app: plaud-puller
+        spec:
+          restartPolicy: Never
+          imagePullSecrets:
+            - name: dockerhub-secret
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: puller
+              image: lzetam/plaud:v0.2.0
+              imagePullPolicy: IfNotPresent
+              command: ["python", "/app/scripts/daily.py"]
+              env:
+                - name: OBSIDIAN_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: obsidian-api
+                      key: api_key
+              envFrom:
+                - configMapRef:
+                    name: plaud-config
+                - secretRef:
+                    name: postgres-credentials-env
+                - secretRef:
+                    name: plaud-oauth-env
+                - secretRef:
+                    name: plaud-aws-env
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  cpu: "1"
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 64Mi

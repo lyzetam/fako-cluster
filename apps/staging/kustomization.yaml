@@ -155,6 +155,16 @@ resources:
   # Fieldy wearable → conversations + transcripts → Obsidian vault fieldy/ (CronJob, every 3h)
   - fieldy
 
+  # Unified recording archive: shared schema, transcription/summary workers,
+  # WhisperX and read-only MCPs.
+  - recording-archive
+  # Plaud recorder → audio + transcripts + summaries → vault Plaud/ + archive.
+  # The CronJob is the sole Plaud refresh-token refresher.
+  - plaud
+  # viaim browser scrape → audio + transcripts → vault viaim/ + archive.
+  # One CronJob per account, with isolated browser profiles.
+  - viaim
+
   # zI - Zetam Intelligence (AI orchestration + agents, single source of truth)
   # - zi
 

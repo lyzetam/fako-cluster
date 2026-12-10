@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: viaim
+  labels:
+    # vault-gateway admits only namespaces carrying this label.
+    vault-access: "true"
+    app.kubernetes.io/name: viaim
+    app.kubernetes.io/part-of: viaim
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted

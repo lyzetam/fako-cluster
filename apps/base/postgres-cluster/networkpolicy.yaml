@@ -23,6 +23,12 @@ spec:
     - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: discord-management } }
       podSelector: { matchLabels: { app: discord-management-api } }
     - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: hume-collector } }
+    # Unified recording archive writers/readers. The MCP pods in
+    # recording-archive connect with the read-only archive_readonly role.
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: fieldy } }
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: plaud } }
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: recording-archive } }
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: viaim } }
     # kagent: only the controller holds the DB connection (agents talk to it over HTTP).
     - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kagent } }
       podSelector: { matchLabels: { app.kubernetes.io/name: kagent, app.kubernetes.io/component: controller } }

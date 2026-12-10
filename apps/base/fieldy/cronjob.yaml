@@ -9,8 +9,10 @@
 # no copies.
 #
 # Fieldy's public API exposes no audio, so there is none to pull.
-# Postgres publishing (step 5 of daily.py) is not configured here; the script
-# logs that it skipped it and carries on.
+#
+# Postgres publishing is enabled: daily.py writes the same source-agnostic
+# recordings/transcript_segments/source_records tables as Plaud and viaim.
+# A failed or incomplete publish now makes the run exit nonzero.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -48,8 +50,8 @@ spec:
               type: RuntimeDefault
           containers:
             - name: puller
-              image: lzetam/fieldy:latest
-              imagePullPolicy: Always
+              image: lzetam/fieldy:v0.26.0
+              imagePullPolicy: IfNotPresent
               command: ["python", "/app/scripts/daily.py"]
               env:
                 - name: FIELDY_API_KEY
@@ -72,6 +74,24 @@ spec:
                   value: "30"
                 - name: FIELDY_MAX_TRANSCRIPT_PAGES
                   value: "50"
+                - name: FIELDY_STATE_DIR
+                  value: "/var/lib/fieldy"
+                - name: DATABASE_HOST
+                  value: "postgres-cluster-rw.postgres.svc.cluster.local"
+                - name: DATABASE_PORT
+                  value: "5432"
+                - name: DATABASE_NAME
+                  value: "plaud"
+                - name: DATABASE_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: postgres-credentials-env
+                      key: DATABASE_USER
+                - name: DATABASE_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: postgres-credentials-env
+                      key: DATABASE_PASSWORD
               resources:
                 requests:
                   cpu: 50m
@@ -86,9 +106,14 @@ spec:
                   drop:
                     - ALL
               volumeMounts:
+                - name: state
+                  mountPath: /var/lib/fieldy
                 - name: tmp
                   mountPath: /tmp
           volumes:
+            - name: state
+              persistentVolumeClaim:
+                claimName: fieldy-state
             - name: tmp
               emptyDir:
                 sizeLimit: 64Mi

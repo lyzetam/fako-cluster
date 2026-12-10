@@ -1,0 +1,71 @@
+# Applies the additive archive schema before any worker runs. The SQL files
+# ship inside the recording-archive image and are idempotent
+# (CREATE ... IF NOT EXISTS / ADD COLUMN IF NOT EXISTS), so re-applying the
+# Job is safe. 000_core.sql is included so a fresh `plaud` database also
+# works; on the existing database it is a no-op.
+#
+# This Job intentionally has no ttlSecondsAfterFinished: a completed Job stays
+# as the record that the schema was applied, and Flux does not recreate it on
+# every reconcile. After a schema change, delete the completed Job (or bump
+# metadata.name) so Flux runs it once more.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: recording-archive-schema
+  namespace: recording-archive
+  labels:
+    app: recording-archive-schema
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app: recording-archive-schema
+    spec:
+      restartPolicy: OnFailure
+      imagePullSecrets:
+        - name: dockerhub-secret
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: lzetam/recording-archive:0.1.0
+          imagePullPolicy: IfNotPresent
+          # The image's schema entrypoint applies 000_core.sql,
+          # 001_archive_core.sql and 002_audio_and_jobs.sql in order.
+          command: ["python", "-m", "recording_archive.schema"]
+          env:
+            - name: HOME
+              value: /tmp
+          envFrom:
+            - configMapRef:
+                name: recording-archive-config
+            - secretRef:
+                name: postgres-credentials-env
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
