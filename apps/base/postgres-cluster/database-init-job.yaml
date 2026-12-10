@@ -94,26 +94,6 @@ spec:
           psql -d plaud -c "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO admin;"
           psql -d plaud -c "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO admin;"
 
-          # Read-only role for the recording-archive MCP servers. The role and
-          # its AWS secret `postgres/archive-readonly` are provisioned out of
-          # band before the MCP deploy (see
-          # apps/base/recording-archive/external-secret-mcp-readonly.yaml).
-          # Grants are idempotent; a missing role is a no-op so this job does
-          # not fail the first deploy, which only needs the app credential.
-          if psql -X -At -c "SELECT 1 FROM pg_roles WHERE rolname='archive_readonly'" | grep -q 1; then
-            psql -c "ALTER ROLE archive_readonly SET default_transaction_read_only = on;"
-            psql -c "ALTER ROLE archive_readonly SET statement_timeout = '30s';"
-            psql -d plaud -c "GRANT CONNECT ON DATABASE plaud TO archive_readonly;"
-            psql -d plaud -c "GRANT USAGE ON SCHEMA public TO archive_readonly;"
-            psql -d plaud -c "GRANT SELECT ON ALL TABLES IN SCHEMA public TO archive_readonly;"
-            # Archive tables are created by `app`, so future-table default
-            # privileges must be granted for that role.
-            psql -d plaud -c "ALTER DEFAULT PRIVILEGES FOR ROLE app IN SCHEMA public GRANT SELECT ON TABLES TO archive_readonly;"
-            echo "archive_readonly grants applied"
-          else
-            echo "archive_readonly role not present; MCP grants deferred until it is created"
-          fi
-
           psql -d keycloak -c "GRANT ALL ON SCHEMA public TO admin;"
           psql -d keycloak -c "GRANT ALL ON ALL TABLES IN SCHEMA public TO admin;"
           psql -d keycloak -c "GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO admin;"
