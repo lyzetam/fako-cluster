@@ -113,7 +113,7 @@ resources:
   # - paperless-ngx # Deactivated 2026-08-11 - not in use. 56MB of docs; all 5 PVs are Retain so data survives on the NAS.
 
   # Trading Platform
-  - quantum-trades  # Quantum Trades trading platform
+  # - quantum-trades  # Quantum Trades trading platform
   # - market-replay   # Paused 2026-12-05 at owner's request; recordings and Redis PVCs retained.
   # - futures-trader  # Paused 2026-12-05 at owner's request, including IB Gateway.
 
