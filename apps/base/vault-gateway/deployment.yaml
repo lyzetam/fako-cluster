@@ -22,6 +22,11 @@ spec:
     metadata:
       labels:
         app: vault-gateway
+      annotations:
+        # Roll the pods whenever the nginx config changes; nginx does not
+        # reload a ConfigMap volume in place. Recompute when editing
+        # configmap-nginx.yaml.
+        checksum/config: "91991548f0f1213364f69c513e388b2d37b02c09c9aad9fbf624a749c1e6afe0"
     spec:
       automountServiceAccountToken: false
       # Keep the two replicas off the same node, or the drain problem above

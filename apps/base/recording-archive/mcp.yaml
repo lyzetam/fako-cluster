@@ -48,6 +48,8 @@ spec:
             - name: FASTMCP_PORT
               value: "8000"
           envFrom:
+            - configMapRef:
+                name: recording-archive-config
             - secretRef:
                 name: archive-readonly-env
           ports:
@@ -150,6 +152,8 @@ spec:
             - name: FASTMCP_PORT
               value: "8000"
           envFrom:
+            - configMapRef:
+                name: recording-archive-config
             - secretRef:
                 name: archive-readonly-env
           ports:
@@ -252,6 +256,8 @@ spec:
             - name: FASTMCP_PORT
               value: "8000"
           envFrom:
+            - configMapRef:
+                name: recording-archive-config
             - secretRef:
                 name: archive-readonly-env
           ports:
@@ -354,6 +360,8 @@ spec:
             - name: FASTMCP_PORT
               value: "8000"
           envFrom:
+            - configMapRef:
+                name: recording-archive-config
             - secretRef:
                 name: archive-readonly-env
           ports:
