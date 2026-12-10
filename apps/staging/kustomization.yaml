@@ -148,10 +148,10 @@ resources:
   # - family-manager  # Family Manager webhook for Discord bot, Twilio voice, Nylas email
   # - meal-tracker    # Paused 2026-12-05 at owner's request; shared PostgreSQL database retained.
   # discord-management is paused in lyzetam/discord-management (k8s/ and frontend/k8s/).
-  - sermon-engine   # Weekly sermon generator (Sunday 6am ET)
+  # - sermon-engine   # Weekly sermon generator (Sunday 6am ET)
 
   # reMarkable handwritten notes → MyScript OCR → Obsidian vault (daily CronJob)
-  - remarkable-ocr
+  # - remarkable-ocr
   # Fieldy wearable → conversations + transcripts → Obsidian vault fieldy/ (CronJob, every 3h)
   - fieldy
 
@@ -161,7 +161,7 @@ resources:
   # UniFi Clips Exporter
 
   # Debt Management
-  - zeroed        # Zeroed - automated debt payoff optimization
+  # - zeroed        # Zeroed - automated debt payoff optimization
 
   # Nick & Brothers — DEACTIVATED 2026-02-15 (moved to Hostinger VPS)
   # - nick-brothers
@@ -177,7 +177,7 @@ resources:
 
   # Alpha-scribe market-notes suite — adopted 2026-07-22 from manual applies;
   # runs in the quantum-trades namespace (historical placement)
-  - alpha-scribe
+  # - alpha-scribe
 
   # AMIG GROUP ERP — demo for client (amig-erp.lztechnology.io)
   # Paused 2026-05-13: not in active use. Re-enable by uncommenting.
