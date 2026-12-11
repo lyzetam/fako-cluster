@@ -3,9 +3,10 @@
 # touching monitoring/configs.
 #
 # Queue depth is intentionally not alerted here yet: the worker does not
-# expose Prometheus metrics and no Postgres exporter publishes
-# transcription_jobs/summary_jobs status. Failed jobs and missed schedules
-# are the supported signals until that metric exists.
+# expose Prometheus metrics and no Postgres exporter publishes summary_jobs
+# status. Failed jobs and missed schedules are the supported signals until
+# that metric exists. Transcription runs outside the cluster, so the local
+# pipeline must alert on its own backlog and staleness.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -64,7 +65,7 @@ spec:
             component: recording-archive
           annotations:
             summary: "The recording-archive worker has not been scheduled"
-            description: "No worker Job has been created in over 2 hours. Queued audio will not be transcribed until the CronJob runs again."
+            description: "No worker Job has been created in over 2 hours. Source-provided transcripts will not receive generated summaries until the CronJob runs again."
         - alert: PlaudPullerNotScheduled
           expr: |
             (time() - max_over_time(

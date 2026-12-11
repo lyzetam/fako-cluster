@@ -8,9 +8,6 @@ data:
   DATABASE_PORT: "5432"
   # Historical name; the schema is shared by plaud, fieldy and viaim.
   DATABASE_NAME: "plaud"
-  WHISPERX_URL: "http://whisperx.recording-archive.svc.cluster.local:8000"
-  WHISPER_MODEL: "small"
-  WHISPERX_TIMEOUT: "900"
   # Local Ollama via the APISIX LLM gateway. No cloud LLM is required.
   OLLAMA_BASE_URL: "http://apisix.apisix.svc.cluster.local:9080"
   OLLAMA_MODEL: "gpt-oss:20b"

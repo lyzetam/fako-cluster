@@ -11,7 +11,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: recording-archive-schema
+  name: recording-archive-schema-0-2-0
   namespace: recording-archive
   labels:
     app: recording-archive-schema
@@ -36,7 +36,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: migrate
-          image: lzetam/recording-archive:0.1.0
+          image: lzetam/recording-archive:0.2.0
           imagePullPolicy: IfNotPresent
           # The image's schema entrypoint applies 000_core.sql,
           # 001_archive_core.sql and 002_audio_and_jobs.sql in order.
