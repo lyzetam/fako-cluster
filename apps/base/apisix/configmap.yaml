@@ -34,10 +34,16 @@ data:
           ip: 0.0.0.0
           port: 9091
     nginx_config:
+      # Suppress warn-level plugin logs: they include the raw request line,
+      # which can contain query-string credentials. Access logs below keep
+      # the status/path signal without query strings.
+      error_log_level: error
       http:
         # Add model/routing visibility to the access log so we can confirm
         # gpt-oss:20b traffic lands on ms3 and see upstream failures quickly.
-        access_log_format: "$remote_addr - $remote_user [$time_local] \"$request\" $status $body_bytes_sent $request_time \"$http_referer\" \"$http_user_agent\" $upstream_addr $upstream_status $upstream_response_time \"$upstream_scheme://$upstream_host$upstream_uri\" \"$http_x_ollama_model\""
+        # Log method + path, not `$request`: query strings can carry API keys
+        # and must not be persisted in APISIX/Loki logs.
+        access_log_format: "$remote_addr - $remote_user [$time_local] \"$request_method $uri $server_protocol\" $status $body_bytes_sent $request_time \"$http_referer\" \"$http_user_agent\" $upstream_addr $upstream_status $upstream_response_time \"$upstream_scheme://$upstream_host$upstream_uri\" \"$http_x_ollama_model\""
         access_log_format_escape: default
   apisix.yaml: |
     upstreams:
@@ -118,6 +124,41 @@ data:
               http_failures: 2
               timeouts: 2
 
+    # Read-only recording-archive MCP servers. These are only reachable through
+      # the key-auth routes below; the Cloudflare tunnel terminates at APISIX.
+      - id: mcp-viaim
+        type: roundrobin
+        timeout:
+          connect: 5
+          send: 300
+          read: 300
+        nodes:
+          "mcp-viaim.recording-archive.svc.cluster.local:8000": 1
+      - id: mcp-plaud
+        type: roundrobin
+        timeout:
+          connect: 5
+          send: 300
+          read: 300
+        nodes:
+          "mcp-plaud.recording-archive.svc.cluster.local:8000": 1
+      - id: mcp-fieldy
+        type: roundrobin
+        timeout:
+          connect: 5
+          send: 300
+          read: 300
+        nodes:
+          "mcp-fieldy.recording-archive.svc.cluster.local:8000": 1
+      - id: mcp-archive
+        type: roundrobin
+        timeout:
+          connect: 5
+          send: 300
+          read: 300
+        nodes:
+          "mcp-archive.recording-archive.svc.cluster.local:8000": 1
+
     consumers:
       # key-auth is the standard API-key mechanism in APISIX: the consumer
       # presents `apikey: <key>` and the gateway resolves it to a named
@@ -159,6 +200,13 @@ data:
         plugins:
           key-auth:
             key: "${{APISIX_KEY_CLUSTER}}"
+      # External MCP clients (Claude, ChatGPT) reach the read-only archive
+      # through the Cloudflare tunnel. One revocable key, separate from the
+      # in-cluster Ollama consumers.
+      - username: mcp_external
+        plugins:
+          key-auth:
+            key: "${{APISIX_KEY_MCP}}"
 
     routes:
       # Ollama-native front door. Everything that currently dials a Mac directly
@@ -172,7 +220,12 @@ data:
           # this is exposed through the tunnel that is no longer true, and an
           # open /api/* is free inference on the Mac fleet for anyone who finds
           # the hostname.
-          key-auth: {}
+          key-auth:
+            hide_credentials: true
+          consumer-restriction:
+            type: consumer_name
+            whitelist: ["social_media_content", "katikaa_predict_agent", "cluster_internal"]
+            rejected_code: 403
           # Extract the model from the JSON body (e.g. /api/chat) so the
           # traffic-split plugin below can route gpt-oss:20b to the only node
           # that can load it. The header is also logged in the access log.
@@ -246,7 +299,12 @@ data:
         upstream_id: ollama-fleet
         plugins:
           prometheus: {}
-          key-auth: {}
+          key-auth:
+            hide_credentials: true
+          consumer-restriction:
+            type: consumer_name
+            whitelist: ["social_media_content", "katikaa_predict_agent", "cluster_internal"]
+            rejected_code: 403
           proxy-rewrite:
             regex_uri: ["^/local(/v1/.*)$", "$1"]
           api-breaker:
@@ -270,7 +328,12 @@ data:
         priority: 10
         plugins:
           prometheus: {}
-          key-auth: {}
+          key-auth:
+            hide_credentials: true
+          consumer-restriction:
+            type: consumer_name
+            whitelist: ["social_media_content", "katikaa_predict_agent", "cluster_internal"]
+            rejected_code: 403
           ai-proxy-multi:
             balancer:
               algorithm: roundrobin
@@ -367,7 +430,12 @@ data:
         uri: /v1/chat/completions
         plugins:
           prometheus: {}
-          key-auth: {}
+          key-auth:
+            hide_credentials: true
+          consumer-restriction:
+            type: consumer_name
+            whitelist: ["social_media_content", "katikaa_predict_agent", "cluster_internal"]
+            rejected_code: 403
           ai-proxy-multi:
             balancer:
               algorithm: chash
@@ -426,4 +494,135 @@ data:
                   model: glm-5.2
                 override:
                   endpoint: "https://ollama.com/v1/chat/completions"
+
+      # External MCP endpoints. Clients use the full streamable-HTTP path:
+      # https://mcp.landryzetam.net/<source>/mcp
+      - id: mcp-viaim
+        uri: /viaim/mcp
+        hosts: ["mcp.landryzetam.net"]
+        upstream_id: mcp-viaim
+        plugins:
+          prometheus: {}
+          key-auth:
+            header: apikey
+            query: "__disabled__"
+            hide_credentials: true
+          consumer-restriction:
+            type: consumer_name
+            whitelist: ["mcp_external"]
+            rejected_code: 403
+          # MCP streamable HTTP uses headers, never query parameters. Reject
+          # query strings so a renamed key-auth query parameter cannot become
+          # an alternate credential path.
+          serverless-pre-function:
+            phase: rewrite
+            functions:
+              - |-
+                return function(conf, ctx)
+                  local core = require("apisix.core")
+                  local args = core.request.get_uri_args(ctx) or {}
+                  if next(args) ~= nil then
+                    return 400, {message = "query parameters are not allowed"}
+                  end
+                end
+          proxy-buffering:
+            disable_proxy_buffering: true
+          proxy-rewrite:
+            regex_uri: ["^/viaim/mcp$", "/mcp"]
+      - id: mcp-plaud
+        uri: /plaud/mcp
+        hosts: ["mcp.landryzetam.net"]
+        upstream_id: mcp-plaud
+        plugins:
+          prometheus: {}
+          key-auth:
+            header: apikey
+            query: "__disabled__"
+            hide_credentials: true
+          consumer-restriction:
+            type: consumer_name
+            whitelist: ["mcp_external"]
+            rejected_code: 403
+          # MCP streamable HTTP uses headers, never query parameters. Reject
+          # query strings so a renamed key-auth query parameter cannot become
+          # an alternate credential path.
+          serverless-pre-function:
+            phase: rewrite
+            functions:
+              - |-
+                return function(conf, ctx)
+                  local core = require("apisix.core")
+                  local args = core.request.get_uri_args(ctx) or {}
+                  if next(args) ~= nil then
+                    return 400, {message = "query parameters are not allowed"}
+                  end
+                end
+          proxy-buffering:
+            disable_proxy_buffering: true
+          proxy-rewrite:
+            regex_uri: ["^/plaud/mcp$", "/mcp"]
+      - id: mcp-fieldy
+        uri: /fieldy/mcp
+        hosts: ["mcp.landryzetam.net"]
+        upstream_id: mcp-fieldy
+        plugins:
+          prometheus: {}
+          key-auth:
+            header: apikey
+            query: "__disabled__"
+            hide_credentials: true
+          consumer-restriction:
+            type: consumer_name
+            whitelist: ["mcp_external"]
+            rejected_code: 403
+          # MCP streamable HTTP uses headers, never query parameters. Reject
+          # query strings so a renamed key-auth query parameter cannot become
+          # an alternate credential path.
+          serverless-pre-function:
+            phase: rewrite
+            functions:
+              - |-
+                return function(conf, ctx)
+                  local core = require("apisix.core")
+                  local args = core.request.get_uri_args(ctx) or {}
+                  if next(args) ~= nil then
+                    return 400, {message = "query parameters are not allowed"}
+                  end
+                end
+          proxy-buffering:
+            disable_proxy_buffering: true
+          proxy-rewrite:
+            regex_uri: ["^/fieldy/mcp$", "/mcp"]
+      - id: mcp-archive
+        uri: /archive/mcp
+        hosts: ["mcp.landryzetam.net"]
+        upstream_id: mcp-archive
+        plugins:
+          prometheus: {}
+          key-auth:
+            header: apikey
+            query: "__disabled__"
+            hide_credentials: true
+          consumer-restriction:
+            type: consumer_name
+            whitelist: ["mcp_external"]
+            rejected_code: 403
+          # MCP streamable HTTP uses headers, never query parameters. Reject
+          # query strings so a renamed key-auth query parameter cannot become
+          # an alternate credential path.
+          serverless-pre-function:
+            phase: rewrite
+            functions:
+              - |-
+                return function(conf, ctx)
+                  local core = require("apisix.core")
+                  local args = core.request.get_uri_args(ctx) or {}
+                  if next(args) ~= nil then
+                    return 400, {message = "query parameters are not allowed"}
+                  end
+                end
+          proxy-buffering:
+            disable_proxy_buffering: true
+          proxy-rewrite:
+            regex_uri: ["^/archive/mcp$", "/mcp"]
     #END

@@ -4,3 +4,6 @@ metadata:
   name: apisix
   labels:
     app.kubernetes.io/name: apisix
+    # recording-archive's MCP NetworkPolicy trusts only namespaces with this
+    # label; APISIX is the external gateway for those read-only servers.
+    archive-mcp-access: "true"
