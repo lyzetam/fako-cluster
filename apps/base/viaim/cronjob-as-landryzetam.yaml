@@ -85,7 +85,7 @@ spec:
           containers:
             - name: puller
               image: lzetam/viaim:v1.8.0
-              imagePullPolicy: IfNotPresent
+              imagePullPolicy: Always
               workingDir: /app
               # archive-once.sh is the image's deterministic entrypoint:
               # scrape -> audio -> raw push -> Postgres/mm1 archive. It exits
