@@ -84,7 +84,7 @@ spec:
                   mountPath: /var/lib/viaim
           containers:
             - name: puller
-              image: lzetam/viaim:v1.8.0
+              image: lzetam/viaim:v1.9.0
               imagePullPolicy: Always
               workingDir: /app
               # archive-once.sh is the image's deterministic entrypoint:
