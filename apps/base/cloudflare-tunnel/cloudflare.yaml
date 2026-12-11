@@ -14,7 +14,7 @@ spec:
         app: cloudflared
       annotations:
         # Restart the connectors when the GitOps-managed ingress map changes.
-        config-revision: "content-landryzetam-v3"
+        config-revision: "mcp-landryzetam-v4"
     spec:
       containers:
       - name: cloudflared
@@ -72,8 +72,8 @@ data:
     no-autoupdate: true
 
     ingress:
-    # Mirror of the live, remotely managed config (Cloudflare tunnel config v214,
-    # 2026-11-29). cloudflared uses the Cloudflare-side config, not this file:
+    # Mirror of the live, remotely managed config (Cloudflare tunnel config v215,
+    # 2026-12-11). cloudflared uses the Cloudflare-side config, not this file:
     # change routes via the Cloudflare API/dashboard, then update this mirror.
     #
     # Removed 2026-11-29 (attack-surface reduction):
@@ -89,6 +89,15 @@ data:
       originRequest:
         connectTimeout: 30s
         keepAliveTimeout: 90s
+
+    # External MCP gateway. APISIX enforces the `apikey` header before proxying
+    # to the read-only recording-archive MCP services.
+    - hostname: mcp.landryzetam.net
+      service: http://apisix.apisix.svc.cluster.local:9080
+      originRequest:
+        connectTimeout: 30s
+        keepAliveTimeout: 90s
+        httpHostHeader: mcp.landryzetam.net
 
     # Catch-all rule
     - service: http_status:404
