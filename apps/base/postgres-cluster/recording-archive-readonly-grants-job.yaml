@@ -1,0 +1,56 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: recording-archive-readonly-grants
+  namespace: postgres
+spec:
+  ttlSecondsAfterFinished: 3600
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: grant-readonly
+          image: postgres:16
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: PGHOST
+              value: postgres-cluster-rw.postgres.svc.cluster.local
+            - name: PGUSER
+              value: postgres
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-admin-secret
+                  key: password
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -euo pipefail
+              WAIT_HOST="${PGHOST:-postgres-cluster-rw.postgres.svc.cluster.local}"
+              pg_ok=0
+              for d in 1 2 4 8 15; do
+                if pg_isready -h "$WAIT_HOST" -p 5432 -t 3; then pg_ok=1; break; fi
+                echo "postgres not reachable yet, retrying in ${d}s"; sleep "$d"
+              done
+              if [ "$pg_ok" != 1 ]; then pg_isready -h "$WAIT_HOST" -p 5432 -t 3 || { echo "ERROR: postgres unreachable after ~30s" >&2; exit 1; }; fi
+              psql() { command psql -v ON_ERROR_STOP=1 "$@"; }
+
+              # The role and its AWS secret are provisioned out of band by the
+              # secrets-management path. Fail loudly if that step was skipped.
+              if ! psql -X -At -c "SELECT 1 FROM pg_roles WHERE rolname='archive_readonly'" | grep -q 1; then
+                echo "archive_readonly role is missing; create it and the postgres/archive-readonly AWS secret first" >&2
+                exit 1
+              fi
+
+              psql -c "ALTER ROLE archive_readonly SET default_transaction_read_only = on;"
+              psql -c "ALTER ROLE archive_readonly SET statement_timeout = '30s';"
+              psql -d plaud -c "GRANT CONNECT ON DATABASE plaud TO archive_readonly;"
+              psql -d plaud -c "GRANT USAGE ON SCHEMA public TO archive_readonly;"
+              psql -d plaud -c "GRANT SELECT ON ALL TABLES IN SCHEMA public TO archive_readonly;"
+              # Tables are created by app; grant future tables too.
+              psql -d plaud -c "ALTER DEFAULT PRIVILEGES FOR ROLE app IN SCHEMA public GRANT SELECT ON TABLES TO archive_readonly;"
+
+              echo "archive_readonly grants applied."

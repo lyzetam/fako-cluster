@@ -16,6 +16,7 @@ resources:
   - postgres-cluster.yaml
   - database-kagent.yaml
   - database-init-job.yaml
+  - recording-archive-readonly-grants-job.yaml
   - oura-readonly-grants-job.yaml
   - health-ro-grants-cronjob.yaml
   - tailnet-postgres-ro.yaml
