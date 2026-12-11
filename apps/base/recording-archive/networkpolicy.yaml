@@ -1,6 +1,6 @@
 # Default deny for every pod in the namespace, then explicit allows. Only the
-# worker may reach Postgres/WhisperX/Ollama; only the MCPs may be reached by
-# labelled client namespaces; only WhisperX may pull models from the internet.
+# worker may reach Postgres/Ollama; only the MCPs may be reached by labelled
+# client namespaces.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -72,13 +72,6 @@ spec:
         - protocol: TCP
           port: 5432
     - to:
-        - podSelector:
-            matchLabels:
-              app: whisperx
-      ports:
-        - protocol: TCP
-          port: 8000
-    - to:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: apisix
@@ -88,40 +81,6 @@ spec:
       ports:
         - protocol: TCP
           port: 9080
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: whisperx
-  namespace: recording-archive
-spec:
-  podSelector:
-    matchLabels:
-      app: whisperx
-  policyTypes:
-    - Ingress
-    - Egress
-  ingress:
-    - from:
-        - podSelector:
-            matchLabels:
-              app: recording-archive-worker
-      ports:
-        - protocol: TCP
-          port: 8000
-  egress:
-    # HuggingFace model downloads. No fixed public range exists.
-    - to:
-        - ipBlock:
-            cidr: 0.0.0.0/0
-            except:
-              - 10.0.0.0/8
-              - 172.16.0.0/12
-              - 192.168.0.0/16
-              - 169.254.0.0/16
-      ports:
-        - protocol: TCP
-          port: 443
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

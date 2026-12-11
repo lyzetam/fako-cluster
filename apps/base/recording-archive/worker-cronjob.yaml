@@ -1,6 +1,7 @@
-# Transcribes queued audio and generates summaries. `--once` drains every
-# currently claimable job and exits nonzero if any claimed job failed, so a
-# failed CronJob is the alert. No LLM turn is involved in scheduling.
+# Generates summaries for source-provided transcripts. Audio transcription
+# runs separately outside the cluster. `--once` drains every claimable summary
+# job and exits nonzero if any claimed job failed, so a failed CronJob is the
+# alert. No LLM turn is involved in scheduling.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -18,8 +19,8 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 1
-      # A pass drains every claimable job; a CPU WhisperX backlog can take
-      # hours. Forbid keeps the next schedule from overlapping this one.
+      # A pass drains every claimable summary job. Forbid keeps the next
+      # schedule from overlapping this one.
       activeDeadlineSeconds: 21600
       ttlSecondsAfterFinished: 86400
       template:
@@ -42,7 +43,7 @@ spec:
             # The schema Job and this CronJob are applied together; this wait
             # is what makes "schema before workers" true on the first deploy.
             - name: wait-for-schema
-              image: lzetam/recording-archive:0.1.0
+              image: lzetam/recording-archive:0.2.0
               imagePullPolicy: IfNotPresent
               command: ["python", "-c"]
               args:
@@ -65,9 +66,7 @@ spec:
                           ) as conn:
                               with conn.cursor() as cur:
                                   cur.execute(
-                                      "SELECT to_regclass('public.audio_assets'),"
-                                      " to_regclass('public.transcription_jobs'),"
-                                      " to_regclass('public.summary_jobs')"
+                                      "SELECT to_regclass('public.summary_jobs')"
                                   )
                                   found = cur.fetchone()
                           if all(found):
@@ -104,7 +103,7 @@ spec:
                   mountPath: /tmp
           containers:
             - name: worker
-              image: lzetam/recording-archive:0.1.0
+              image: lzetam/recording-archive:0.2.0
               imagePullPolicy: IfNotPresent
               # scripts/worker.py in the source repo is a thin wrapper; the
               # image ships the module, not the scripts directory.

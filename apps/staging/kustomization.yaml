@@ -155,8 +155,8 @@ resources:
   # Fieldy wearable → conversations + transcripts → Obsidian vault fieldy/ (CronJob, every 3h)
   - fieldy
 
-  # Unified recording archive: shared schema, transcription/summary workers,
-  # WhisperX and read-only MCPs.
+  # Unified recording archive: shared schema, summary worker and read-only
+  # MCPs. Audio transcription runs outside the cluster.
   - recording-archive
   # Plaud recorder → audio + transcripts + summaries → vault Plaud/ + archive.
   # The CronJob is the sole Plaud refresh-token refresher.
