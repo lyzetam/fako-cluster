@@ -71,7 +71,7 @@ spec:
             - name: BATCH_SIZE
               value: "4"
             - name: PRELOAD_MODEL
-              value: "false"
+              value: "true"
             - name: HF_HOME
               value: /app/models/huggingface
             - name: TORCH_HOME
@@ -81,10 +81,10 @@ spec:
           resources:
             requests:
               cpu: 500m
-              memory: 1Gi
+              memory: 2Gi
             limits:
               cpu: "2"
-              memory: 4Gi
+              memory: 8Gi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
