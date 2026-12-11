@@ -52,7 +52,7 @@ spec:
             # before the browser starts. Running as 1001 makes the new
             # directories owned by pwuser without needing root.
             - name: init-dirs
-              image: lzetam/viaim:v1.8.0
+              image: busybox:1.36
               imagePullPolicy: IfNotPresent
               command: ["/bin/sh", "-c"]
               args:
