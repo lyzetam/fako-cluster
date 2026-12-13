@@ -1,0 +1,245 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: erp-retained-inventory
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: erp-inventory-sites
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes:
+  - ReadOnlyMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ''
+  mountOptions:
+  - ro
+  - nfsvers=3
+  - nosuid
+  - nodev
+  - noexec
+  csi:
+    driver: nfs.csi.k8s.io
+    readOnly: true
+    volumeHandle: erp-inventory-sites-20261213
+    volumeAttributes:
+      server: ugnas.landryzetam.net
+      share: /volume1/k8s-storage/pvc-98b4d2c2-69a9-42a9-88ae-29e966e3a244
+  claimRef:
+    namespace: erp-retained-inventory
+    name: erp-inventory-sites
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: erp-inventory-sites
+  namespace: erp-retained-inventory
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+  - ReadOnlyMany
+  storageClassName: ''
+  volumeName: erp-inventory-sites
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: erp-inventory-db-a
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes:
+  - ReadOnlyMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ''
+  mountOptions:
+  - ro
+  - nfsvers=3
+  - nosuid
+  - nodev
+  - noexec
+  csi:
+    driver: nfs.csi.k8s.io
+    readOnly: true
+    volumeHandle: erp-inventory-db-a-20261213
+    volumeAttributes:
+      server: ugnas.landryzetam.net
+      share: /volume1/k8s-pg/pvc-54921488-ad49-439f-9b4a-2e7e25ce2d88
+  claimRef:
+    namespace: erp-retained-inventory
+    name: erp-inventory-db-a
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: erp-inventory-db-a
+  namespace: erp-retained-inventory
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+  - ReadOnlyMany
+  storageClassName: ''
+  volumeName: erp-inventory-db-a
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: erp-inventory-db-b
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes:
+  - ReadOnlyMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ''
+  mountOptions:
+  - ro
+  - nfsvers=3
+  - nosuid
+  - nodev
+  - noexec
+  csi:
+    driver: nfs.csi.k8s.io
+    readOnly: true
+    volumeHandle: erp-inventory-db-b-20261213
+    volumeAttributes:
+      server: ugnas.landryzetam.net
+      share: /volume1/k8s-pg/pvc-e3eea9fc-010b-453c-b053-3d5afbe35d46
+  claimRef:
+    namespace: erp-retained-inventory
+    name: erp-inventory-db-b
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: erp-inventory-db-b
+  namespace: erp-retained-inventory
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+  - ReadOnlyMany
+  storageClassName: ''
+  volumeName: erp-inventory-db-b
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: deny-all
+  namespace: erp-retained-inventory
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress: []
+  egress: []
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: erp-retained-inventory-v1
+  namespace: erp-retained-inventory
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app: erp-retained-inventory
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: node-role.kubernetes.io/control-plane
+                operator: DoesNotExist
+              - key: node-role.kubernetes.io/master
+                operator: DoesNotExist
+      containers:
+      - name: inventory
+        image: alpine/k8s:1.37.1@sha256:712dc5385d1c1a3f83b747fa9e40f64d433a97f72ff42f9755ff7dd1f62846e4
+        command:
+        - /bin/sh
+        - -c
+        - "set -eu\n# FD 3 streams metadata/hashes; stdout inside the substitution\
+          \ is failure-only.\nexec 3>&1\nfor root in /inventory/sites /inventory/db-a\
+          \ /inventory/db-b; do\n  test -d \"$root\"\n  # Secret-bearing site/common\
+          \ configuration receives stat metadata only; never hash/read it.\n  # Do\
+          \ not follow symlinks, print contents, or start a database process.\n  #\
+          \ Batched -exec propagates child-shell exit failures through find.\n  failures=$(find\
+          \ \"$root\" -xdev -maxdepth 3 -type f -exec sh -c '\n    for file do\n \
+          \     stat -c \"%n|%s|%Y|%u|%g|%a\" \"$file\" >&3 || printf \"%s\\n\" STAT_FAILED\n\
+          \      case \"${file##*/}\" in\n        apps.txt|mariadb_upgrade_info|mysql_upgrade_info|xtrabackup_checkpoints)\n\
+          \          sha256sum \"$file\" >&3 || printf \"%s\\n\" HASH_FAILED ;;\n\
+          \      esac\n    done\n  ' inventory-file '{}' +) || { printf '%s\\n' INVENTORY_TRAVERSAL_OR_CHILD_FAILED\
+          \ >&2; exit 1; }\n  if [ -n \"$failures\" ]; then\n    printf '%s\\n' INVENTORY_FILE_FAILED\
+          \ >&2\n    exit 1\n  fi\ndone\nprintf '%s\\n' INVENTORY_COMPLETE\n"
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: 25m
+            memory: 32Mi
+          limits:
+            cpu: 100m
+            memory: 128Mi
+        volumeMounts:
+        - name: sites
+          mountPath: /inventory/sites
+          readOnly: true
+        - name: db-a
+          mountPath: /inventory/db-a
+          readOnly: true
+        - name: db-b
+          mountPath: /inventory/db-b
+          readOnly: true
+      volumes:
+      - name: sites
+        persistentVolumeClaim:
+          claimName: erp-inventory-sites
+          readOnly: true
+      - name: db-a
+        persistentVolumeClaim:
+          claimName: erp-inventory-db-a
+          readOnly: true
+      - name: db-b
+        persistentVolumeClaim:
+          claimName: erp-inventory-db-b
+          readOnly: true

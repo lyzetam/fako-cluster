@@ -206,3 +206,4 @@ resources:
   - ginger-hoa
   - vault-gateway    # single verified crossing point to the Obsidian vault
   - vault-watchdog   # freshness alerting for every Obsidian vault writer
+  - erp-retained-inventory

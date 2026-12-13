@@ -1,0 +1,30 @@
+name: ERP retained reader
+on:
+  pull_request:
+    paths:
+      - 'apps/base/erp-retained-inventory/**'
+      - 'apps/staging/erp-retained-inventory/**'
+      - 'apps/staging/kustomization.yaml'
+      - 'scripts/tests/test_erp_retained_inventory.py'
+      - 'scripts/tests/test_erp_reader_container.py'
+      - '.github/workflows/erp-retained-inventory.yml'
+permissions:
+  contents: read
+jobs:
+  reader:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install PyYAML==6.0.3
+      - run: python scripts/tests/test_erp_retained_inventory.py
+      - run: bash scripts/verify.sh
+        env:
+          VERIFY_SERVER: '0'
+      - run: git diff --check
+      - name: Pinned-image synthetic shell and permission checks
+        run: |
+          docker pull alpine/k8s:1.37.1@sha256:712dc5385d1c1a3f83b747fa9e40f64d433a97f72ff42f9755ff7dd1f62846e4
+          python scripts/tests/test_erp_reader_container.py
