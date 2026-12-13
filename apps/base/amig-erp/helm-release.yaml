@@ -19,6 +19,9 @@ spec:
   upgrade:
     crds: CreateReplace
     timeout: 20m
+    remediation:
+      retries: 0
+      remediateLastFailure: false
   values:
     image:
       repository: frappe/erpnext
@@ -161,6 +164,67 @@ spec:
           - erpnext
         dbType: mariadb
       migrate:
+        # Revisioned with the image; update Job name, gate and RBAC together.
+        jobName: amig-erp-migrate-v16-63-0-r1
         enabled: true
         siteName: amig-erp.lztechnology.io
         skipFailing: false
+
+  # Chart 8.0.89 masks migration errors with a final maintenance-off command.
+  # Patch its ordinary Job, then gate every new application pod on Job completion.
+  # This does NOT drain old pods: operations must quiesce/drain before upgrading.
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              group: batch
+              version: v1
+              kind: Job
+              name: amig-erp-migrate-v16-63-0-r1
+            patch: |
+              - op: replace
+                path: /spec/template/spec/containers/0/command
+                value: [bash, -ec]
+          - target:
+              group: apps
+              version: v1
+              kind: Deployment
+              name: ".*-(gunicorn|nginx|scheduler|socketio|worker-d|worker-s|worker-l)"
+            patch: |
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: application-migration-gate
+              spec:
+                template:
+                  spec:
+                    initContainers:
+                      - name: wait-for-migration
+                        image: frappe/erpnext:v16.63.0
+                        command: [python, /migration-gate/migration-gate.py]
+                        env:
+                          - name: MIGRATION_JOB
+                            value: amig-erp-migrate-v16-63-0-r1
+                          - name: MIGRATION_IMAGE
+                            value: frappe/erpnext:v16.63.0
+                        resources:
+                          requests:
+                            cpu: 10m
+                            memory: 32Mi
+                          limits:
+                            cpu: 100m
+                            memory: 64Mi
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          runAsNonRoot: true
+                          runAsUser: 1000
+                          capabilities:
+                            drop: [ALL]
+                        volumeMounts:
+                          - name: migration-gate
+                            mountPath: /migration-gate
+                            readOnly: true
+                    volumes:
+                      - name: migration-gate
+                        configMap:
+                          name: amig-erp-migration-gate

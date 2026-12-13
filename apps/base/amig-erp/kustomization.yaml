@@ -10,4 +10,12 @@ resources:
   - default-sa-pullsecret.yaml
   - helm-repository.yaml
   - helm-release.yaml
+  - migration-gate-rbac.yaml
   - cloudflared.yaml
+
+configMapGenerator:
+  - name: amig-erp-migration-gate
+    files:
+      - migration-gate.py
+generatorOptions:
+  disableNameSuffixHash: true
