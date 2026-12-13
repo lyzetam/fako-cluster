@@ -10,6 +10,23 @@ script = (base / 'inventory.sh').read_text()
 docs = list(yaml.safe_load_all((base / 'reader.yaml').read_text()))
 job = next(d for d in docs if d['kind'] == 'Job')
 assert job['spec']['template']['spec']['containers'][0]['command'][2] == script
+assert job['spec']['suspend'] is True, 'Foundation must never execute the reader'
+quota = next(d for d in docs if d['kind'] == 'ResourceQuota')
+limit_range = next(d for d in docs if d['kind'] == 'LimitRange')
+assert quota['metadata']['namespace'] == job['metadata']['namespace']
+assert limit_range['metadata']['namespace'] == job['metadata']['namespace']
+hard = quota['spec']['hard']
+assert hard['pods'] == '1' and hard['count/jobs.batch'] == '1'
+assert hard['persistentvolumeclaims'] == '3' and hard['requests.storage'] == '3Gi'
+container_resources = job['spec']['template']['spec']['containers'][0]['resources']
+for resource in ('cpu', 'memory'):
+    for bound in ('requests', 'limits'):
+        assert hard[f'{bound}.{resource}'] == container_resources[bound][resource]
+limits = limit_range['spec']['limits'][0]
+assert limits['defaultRequest'] == container_resources['requests']
+assert limits['default'] == limits['max'] == container_resources['limits']
+policy = next(d for d in docs if d['kind'] == 'NetworkPolicy')
+assert policy['spec'] == dict(podSelector={}, policyTypes=['Ingress', 'Egress'], ingress=[], egress=[])
 pvs = [d for d in docs if d['kind'] == 'PersistentVolume']
 assert len(pvs) == 3
 for pv in pvs:

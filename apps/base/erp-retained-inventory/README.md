@@ -1,7 +1,7 @@
 # Retained ERP metadata reader — active reconciliation, delivery held
 
 This existing PR is now ONLY the reader prerequisite. Merging it adds an active
-namespace, three NEW alias PV/PVC pairs, deny-all NetworkPolicy and bounded Job
+namespace, three NEW alias PV/PVC pairs, deny-all NetworkPolicy resource controls and suspended Job
 through apps/staging (production). It does not activate ERP or alter the original
 Released PV bindings. Gate must independently approve reader deployment before
 merge/delivery; old ERP upgrade reviews do not apply.
@@ -58,20 +58,39 @@ traversal errors do not mean empty data. Preserve sanitized logs privately.
 
 ## Reader-specific acceptance, Kubo executes / Gate admits
 
-1. Fresh final-head Probe/Gate deployment review and normal CI; six failure/success
-   cases, secret-config non-read regression, full five-root renders, diff check.
-   Verify no ERP image/migration/config delta against current main.
-2. Verify retained names/paths/server and original bindings unchanged, no alias
-   collision, CSI installed, node mount availability, UID access and worker
-   capacity (25m CPU / 32Mi request; 100m / 128Mi limit). No new paid resources.
-3. Validate schema/admission without persisting objects. A not-yet-existing
-   namespace may block namespaced server dry-runs; disclose that rather than
-   creating it imperatively. Confirm restricted Pod Security and deny-all policy.
-4. After Gate admits delivery through Git/Flux, verify alias PV/PVC binding only,
-   Job mount restrictions and bounded execution, Complete plus INVENTORY_COMPLETE.
-   Use status/events/logs only. Never read raw secret/config values. A failed Job
-   keeps evidence and all ERP holds; fix forward in reviewed Git, no restart loop.
-5. Inventory alone cannot match April NFS DBs to sites used through May. Locate
+1. Gate reviews this exact foundation head with Probe and normal CI. The Job
+   has `suspend: true`; the namespace, policies and alias bindings are active
+   reconciliation, but there must be no reader pod or retained-file access.
+   No ERP delta, original binding change, new PR/reservation or hold waiver.
+2. After Gate explicitly admits **foundation delivery**, merge through normal
+   Git/Flux. Observe the applied revision, restricted namespace label, deny-all
+   NetworkPolicy, ResourceQuota and LimitRange, three correctly prebound alias
+   PVCs, and Job `spec.suspend=true` with zero pods. Compare the original three
+   PV bindings to the preserved receipt. Flux Ready alone is not acceptance.
+   The apps Flux Kustomization has no wait/Job health check; the suspended Job
+   must not be mistaken for a completed inventory.
+3. With that namespace now present, run exact rendered PVC/policy/suspended-Job
+   server dry-runs and an **unsuspended candidate** server dry-run without
+   persistence. Validate its Pod template separately with server dry-run too:
+   Job admission does not establish Pod Security or quota admission for a pod.
+   Use a non-persisted Pod carrying the exact template, namespace and labels.
+   Confirm quota headroom and actual CNI enforcement evidence from existing
+   controller configuration/receipts; policy existence is not enforcement proof.
+   Missing enforcement evidence blocks execution, not foundation creation.
+4. Kubo records these receipts for Gate. A separately reviewed forward Git
+   change may enable execution only after exact-head Probe/Gate and normal CI
+   admit it; do not imperatively unsuspend or start a diagnostic reader. Keep
+   all execution holds until that decision. This separates namespace admission
+   from runtime proof without requiring an uncreated namespace to pass a check.
+5. After admitted execution, require actual read-only mount flags, effective UID
+   access and sanitized Job status/events/logs, Complete plus INVENTORY_COMPLETE.
+   The present script does not emit mount flags: the execution change must add
+   a fail-closed, metadata-only mount/identity preflight and its tests before
+   any retained file traversal. Do not attempt writes to prove read-only state.
+   UID/GID 1000 and image provenance findings remain open for explicit review;
+   do not switch to root, chown files or waive registry policy. Preserve failure
+   evidence and repair forward; no retry loop or permission relaxation.
+6. Inventory alone cannot match April NFS DBs to sites used through May. Locate
    final local-path data or matching backup; then separately reviewed isolated-copy
    restore with existing approved scratch, no external sends/production writers.
 

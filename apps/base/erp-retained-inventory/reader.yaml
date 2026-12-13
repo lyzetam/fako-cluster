@@ -158,12 +158,48 @@ spec:
   ingress: []
   egress: []
 ---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: inventory-budget
+  namespace: erp-retained-inventory
+spec:
+  hard:
+    pods: '1'
+    requests.cpu: 25m
+    requests.memory: 32Mi
+    limits.cpu: 100m
+    limits.memory: 128Mi
+    persistentvolumeclaims: '3'
+    requests.storage: 3Gi
+    count/jobs.batch: '1'
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: inventory-container-budget
+  namespace: erp-retained-inventory
+spec:
+  limits:
+  - type: Container
+    defaultRequest:
+      cpu: 25m
+      memory: 32Mi
+    default:
+      cpu: 100m
+      memory: 128Mi
+    max:
+      cpu: 100m
+      memory: 128Mi
+---
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: erp-retained-inventory-v1
   namespace: erp-retained-inventory
 spec:
+  # Foundation only: execution requires a separately reviewed Git change.
+  suspend: true
   backoffLimit: 0
   activeDeadlineSeconds: 300
   template:
