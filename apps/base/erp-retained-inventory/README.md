@@ -111,7 +111,8 @@ them into a single reconciliation or use Flux force replacement:
    Preserve any unexpected status/events/logs and stop if any Pod or execution
    exists. Prepare and review the complete v2 preflight/template and tests before
    retiring v1; retain the v1 manifest in Git history.
-2. A retirement-only Git change removes ONLY the v1 Job document from reader.yaml.
+2. A retirement Git change removes ONLY the v1 Job document from deployed manifests
+   in reader.yaml, alongside the phase-specific test changes required below.
    Keep the namespace, NetworkPolicy, quota, LimitRange and every PV/PVC unchanged.
    The apps Flux Kustomization has prune=true; v1 has no prune-disable annotation,
    so normal Flux garbage collection retires that Job. No kubectl delete, forced
@@ -125,9 +126,37 @@ them into a single reconciliation or use Flux force replacement:
    Never create a concurrent successor or reuse v1 with a changed template.
 4. Only after registry/identity disposition, namespaced admission, quota/CNI
    evidence and exact-head Probe/Gate/normal CI admit execution, a third Git
-   change toggles only v2 suspend to false. The first container operations must
+   change toggles only v2 suspend to false in deployed manifests, alongside the
+   phase-specific test changes below. The first container operations must
    fail closed on unexpected UID/GID or mount flags before traversing retained
    files. No write probes. Runtime evidence remains a post-execution requirement.
+
+Each transition must include reviewed tests for its exact phase in the same PR;
+normal CI must pass before that transition is eligible. The current tests are
+foundation-only: both select a Job from reader.yaml, and the offline test requires
+suspend=true. Do not carry those assumptions unchanged into retirement/execution,
+or bypass the tests to make a transition pass:
+
+- Retirement: update scripts/tests/test_erp_retained_inventory.py to require zero
+  deployed Jobs and preserve namespace, deny-all policy, quota/LimitRange and all
+  three read-only Retain aliases. Keep the reviewed reader template as an explicit
+  non-deployed fixture, outside the Kustomize resource graph; update both test
+  scripts to exercise its script/image/security invariants. Keep shell failure
+  and pinned-image permission cases in the existing CI workflow, not skipped.
+  Prove rendered manifests have zero Jobs; a fixture must never recreate v1.
+- Suspended v2 creation: retarget both tests to the exact deployed v2 template;
+  assert exactly one Job with the reviewed v2 name, suspend=true, embedded-script
+  equality, fail-closed preflight and all existing read-only/NAS/UID protections.
+  Add preflight failure cases; old image receipts alone do not cover new script.
+- Execution: change the offline phase assertion to require the exact reviewed v2
+  name and suspend=false, with a comparison proving the deployed-manifest delta
+  from admitted v2 is suspend-only. Retain every preflight, failure-injection,
+  quota, policy, identity and read-only assertion in both suites. No permissive
+  assertion accepting either suspension value or missing Job is allowed.
+
+Kubo owns these test updates; Probe/Gate must review them with each exact-head
+transition and normal CI. This procedure does not implement or admit those future
+phases; today's foundation tests continue to require the suspended v1 Job.
 
 No retirement, v2 creation or execution is part of this foundation PR. A failed
 future v2 retains evidence and data; any further replacement follows the same
