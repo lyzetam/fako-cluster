@@ -99,6 +99,70 @@ a failed reader does not authorize deleting volumes, relaxing permissions or
 activating ERP. Any removal/cleanup needs a separately reviewed non-destructive
 plan. There is no TTL or automatic cleanup.
 
+## Immutable Job replacement — execution remains held
+
+The current suspended v1 Job has an immutable Pod template. Adding mount/identity
+preflight is not an in-place edit, and the namespace permits only one Job and one
+Pod. Kubo must use these separately reviewed forward Git stages; do not combine
+them into a single reconciliation or use Flux force replacement:
+
+1. Before retirement, record the applied foundation revision, v1 UID, suspension,
+   zero Pods, quota usage, three alias bindings and unchanged original bindings.
+   Preserve any unexpected status/events/logs and stop if any Pod or execution
+   exists. Prepare and review the complete v2 preflight/template and tests before
+   retiring v1; retain the v1 manifest in Git history.
+2. A retirement-only Git change removes ONLY the v1 Job document from reader.yaml.
+   Keep the namespace, NetworkPolicy, quota, LimitRange and every PV/PVC unchanged.
+   The apps Flux Kustomization has prune=true; v1 has no prune-disable annotation,
+   so normal Flux garbage collection retires that Job. No kubectl delete, forced
+   replacement, namespace removal, PVC/PV cleanup or quota increase is permitted.
+   Verify the retirement revision reconciled, v1 NotFound, zero Pods and
+   count/jobs.batch=0 before advancing. If pruning stalls, stop and repair forward.
+3. A separate creation Git change adds v2 with its reviewed preflight, still
+   suspend=true. Check the exact candidate Job and Pod template with server
+   dry-run after retirement. After admitted delivery verify v2 UID, suspension,
+   zero Pods and count/jobs.batch=1. Recheck all protected bindings and policies.
+   Never create a concurrent successor or reuse v1 with a changed template.
+4. Only after registry/identity disposition, namespaced admission, quota/CNI
+   evidence and exact-head Probe/Gate/normal CI admit execution, a third Git
+   change toggles only v2 suspend to false. The first container operations must
+   fail closed on unexpected UID/GID or mount flags before traversing retained
+   files. No write probes. Runtime evidence remains a post-execution requirement.
+
+No retirement, v2 creation or execution is part of this foundation PR. A failed
+future v2 retains evidence and data; any further replacement follows the same
+separated retirement/creation review, never an automatic retry or volume removal.
+
+## Registry disposition — unresolved, concrete next action
+
+KSV-0125 remains open. The unchanged alpine/k8s digest has synthetic behavior
+receipts; those do not establish publisher provenance or registry approval.
+The repository scan supplies no custom trusted-registry list. The upstream
+[KSV-0125 rule](https://github.com/aquasecurity/trivy-checks/blob/main/checks/kubernetes/uses_untrusted_registry.rego)
+uses GCR/ECR/Azure defaults, excluding Docker Hub. No allowlist, suppression or
+policy relaxation is introduced by this PR.
+
+On December 13, a read-only HTTPS manifest HEAD against mirror.gcr.io returned
+200 and the exact existing digest. This is NOT a suitable permanent replacement:
+[Google's cache documentation](https://docs.cloud.google.com/artifact-registry/docs/pull-cached-dockerhub-images)
+says cached availability is not guaranteed, directs use through daemon mirror
+configuration, and does not attest upstream image safety. No manifest is changed
+to that cache and no daemon/image/container configuration was touched.
+
+The kubo AWS profile's ecr:DescribeRepositories request in us-east-1 was denied.
+Conduit is the access owner for the next bounded action: use existing authorized
+access to identify an already approved durable registry/repository and its
+publisher/provenance requirements, or establish that none exists. Do not widen
+Kubo's own login, create resources, spend, rotate credentials or copy images as
+part of that read-only discovery. If an approved destination exists, Kubo must
+record source publisher/build provenance and registry-owner admission, then use
+an authorized remote copy of the exact OCI index and referenced manifests/blobs;
+verify destination digests before proposing an image-reference-only correction.
+Changed bytes require new tests; unchanged bytes reuse the existing synthetic
+receipts. If no approved destination exists, report the exact proposed resource,
+owner and price for Landry's decision before creating it. No registry clearance
+or foundation merge is claimed until the normal finding disposition is evidenced.
+
 ## Automation ownership
 
 Kubo owns this existing branch. PR #457 carries `stop-updating` (Renovate's
