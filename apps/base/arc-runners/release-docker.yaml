@@ -20,6 +20,17 @@
 # NET_ADMIN`) and could add another pod's IP to eth0, which kube-router's
 # IP-based policy may not catch; and the kernel is now the only wall, so the
 # ThinkPads' kernels must be current.
+#
+# RESULT of the probe (2026-12-14, thinkpad02): NOT usable yet. dockerd
+# starts and pulls, but every container fails with `runc ... unable to apply
+# cgroup configuration: mkdir /sys/fs/cgroup/docker: permission denied`: the
+# pod's cgroup is owned by node root, which the user namespace cannot write.
+# With the cgroup path stripped by hand, hello-world and postgres:17 (port
+# published, pg_isready) ran, and inner containers stayed inside the network
+# policy. Still needed: writable cgroups (containerd `cgroup_writable` on the
+# ThinkPads, a node change), SYS_PTRACE for `docker exec` and health checks
+# into non-root containers, and a fix for privileged containers (buildx's
+# docker-container builder), whose sysfs mount is refused.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -51,8 +62,8 @@ spec:
     githubConfigUrl: https://github.com/thornus-platform-products/aeonhq
     githubConfigSecret: arc-github-app
 
-    # 1 while probing, so an idle pod exists to exec into; back to 0 after.
-    minRunners: 1
+    # 0: no idle pod holds a slot. Set to 1 to get a pod to exec into.
+    minRunners: 0
     maxRunners: 4
 
     # containerMode is left empty: the chart's dind mode hardcodes a
