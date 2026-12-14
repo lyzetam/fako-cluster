@@ -267,8 +267,8 @@ spec:
     githubConfigUrl: https://github.com/thornus-platform-products/aeonhq
     githubConfigSecret: arc-github-app
 
-    # 1 while the probe runs (a warm runner to watch); back to 0 after.
-    minRunners: 1
+    # Probe done 2026-12-14 (aeonhq run 49304813322): scale to zero when idle.
+    minRunners: 0
     maxRunners: 4
 
     containerMode:
