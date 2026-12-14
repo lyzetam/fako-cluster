@@ -1,7 +1,9 @@
 # PROBE (Dec 2026): a third, separate runner scale set, `fako-k8s`, that runs
 # aeonhq's Docker-dependent jobs (`services: postgres` and image builds) with
-# NO Docker daemon and NO privileged or capability-added container. No aeonhq
-# workflow on main targets it; `fako` (release.yaml) is unchanged.
+# NO Docker daemon and NO privileged or capability-added container. In use
+# since 2026-12-14: aeonhq ci.yml's test-sql-rule and test-lead-generation
+# (aeonhq #1616) and pr-site-images (Kaniko, no push). `fako` (release.yaml)
+# is unchanged.
 #
 # HOW: ARC's kubernetes container mode. Job steps do not run in the runner
 # pod; its container hook asks the API server for a pod per job in the arc-workflows
@@ -269,7 +271,15 @@ spec:
 
     # Probe done 2026-12-14 (aeonhq run 49304813322): scale to zero when idle.
     minRunners: 0
-    maxRunners: 4
+    # Sized 2026-12-14 for the two ThinkPads only (both pods below require
+    # them): one job is this runner (250m/512Mi) plus its workflow pod
+    # (1 CPU/2Gi), 1.25 CPU and 2.5 GiB of requests. Free requests then were
+    # about 5.5 CPU / 9 GiB on thinkpad01 and 9.6 CPU / 24 GiB on thinkpad02,
+    # about 10 jobs on paper. 6 keeps ~4 jobs' worth free for `fako` runners
+    # (no node affinity, 1 CPU/2Gi each) that land here during a full CI run,
+    # and for Kaniko builds growing toward their 6Gi limit. One aeonhq PR run
+    # uses at most 4 (two postgres jobs, pr-site-images max-parallel 2).
+    maxRunners: 6
 
     containerMode:
       type: kubernetes-novolume
