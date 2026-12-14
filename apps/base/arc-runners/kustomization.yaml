@@ -6,4 +6,5 @@ resources:
   - secret-store.yaml
   - externalsecret.yaml
   - release.yaml
+  - release-docker.yaml
   - networkpolicy.yaml

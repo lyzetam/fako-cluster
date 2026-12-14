@@ -1,0 +1,208 @@
+# PROBE (Dec 2026): a second, separate runner scale set, `fako-docker`, whose
+# pods get a Docker daemon WITHOUT a privileged container. No aeonhq workflow
+# targets it yet; the `fako` scale set in release.yaml is unchanged.
+#
+# WHY: the aeonhq jobs that need Docker (image builds pushed to Docker Hub and
+# jobs with `services: postgres`) still run on GitHub-hosted runners. A
+# privileged Docker-in-Docker sidecar was rejected in review: any job step can
+# `docker run --privileged -v /:/host` and own the node, and from there the
+# cluster.
+#
+# HOW: the pod runs in a Kubernetes user namespace (`hostUsers: false`, GA in
+# 1.36). Root in the pod is an unprivileged uid range on the node, so the
+# capabilities added to the dind container (SYS_ADMIN, NET_ADMIN) only act on
+# namespaces this pod owns: its mounts, its network namespace, its processes.
+# Containers the daemon starts are NATed through the pod IP, so
+# networkpolicy.yaml still applies to them.
+#
+# OPEN before any workflow targets it (security review, 2026-12-14): job code
+# gets NET_ADMIN in the pod netns (`docker run --network host --cap-add
+# NET_ADMIN`) and could add another pod's IP to eth0, which kube-router's
+# IP-based policy may not catch; and the kernel is now the only wall, so the
+# ThinkPads' kernels must be current.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: arc-runner-aeonhq-docker
+  namespace: arc-runners
+spec:
+  interval: 30m
+  timeout: 10m
+  dependsOn:
+    - name: arc
+      namespace: arc-systems
+  chart:
+    spec:
+      chart: gha-runner-scale-set
+      version: "0.15.1"
+      sourceRef:
+        kind: HelmRepository
+        name: actions-runner-controller
+        namespace: arc-systems
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  # `runs-on: fako-docker` in a workflow targets this scale set.
+  releaseName: fako-docker
+  values:
+    githubConfigUrl: https://github.com/thornus-platform-products/aeonhq
+    githubConfigSecret: arc-github-app
+
+    # 1 while probing, so an idle pod exists to exec into; back to 0 after.
+    minRunners: 1
+    maxRunners: 4
+
+    # containerMode is left empty: the chart's dind mode hardcodes a
+    # privileged sidecar. This template is that sidecar rewritten.
+    template:
+      spec:
+        hostUsers: false
+        # Runner and dind never call the Kubernetes API.
+        automountServiceAccountToken: false
+        priorityClassName: ci-runner
+        # Only the ThinkPads have room for image builds (8-12 CPU,
+        # 16-32 GiB); the other workers are 4 CPU / 8 GiB.
+        affinity:
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+                - matchExpressions:
+                    - key: kubernetes.io/hostname
+                      operator: In
+                      values: ["thinkpad01", "thinkpad02"]
+        initContainers:
+          # Copies the runner's externals (node binaries for actions) where
+          # dind can bind-mount them into job and service containers.
+          - name: init-dind-externals
+            image: ghcr.io/actions/actions-runner:2.338.2
+            command: ["cp"]
+            args: ["-r", "/home/runner/externals/.", "/home/runner/tmpDir/"]
+            volumeMounts:
+              - name: dind-externals
+                mountPath: /home/runner/tmpDir
+          # Native sidecar: starts first, and the startupProbe holds the runner
+          # back until the daemon answers.
+          - name: dind
+            image: docker:29.10.2-dind
+            # Not the image entrypoint: its hack/dind step does cgroup v2
+            # nesting under `set -e`, and /sys/fs/cgroup is read-only in a
+            # non-privileged container, so it would exit. This runs the rest
+            # of the entrypoint and hack/dind, tries the nesting, and starts
+            # dockerd under docker-init (reaps exited shims) either way.
+            command: ["/bin/sh", "-c"]
+            args:
+              - |
+                set -eu
+                iptables -nL >/dev/null 2>&1 || export PATH="/usr/local/sbin/.iptables-legacy:$PATH"
+                mountpoint -q /tmp || mount -t tmpfs none /tmp
+                mount --make-rshared /
+                if mount -o remount,bind,rw /sys/fs/cgroup && mkdir -p /sys/fs/cgroup/init; then
+                  xargs -rn1 < /sys/fs/cgroup/cgroup.procs > /sys/fs/cgroup/init/cgroup.procs || :
+                  sed -e 's/ / +/g' -e 's/^/+/' < /sys/fs/cgroup/cgroup.controllers > /sys/fs/cgroup/cgroup.subtree_control \
+                    || echo "dind: could not enable cgroup controllers" >&2
+                else
+                  echo "dind: /sys/fs/cgroup is not writable; runc will likely refuse to start containers" >&2
+                fi
+                exec docker-init -- dockerd \
+                  --host=unix:///var/run/docker.sock \
+                  --group=123 \
+                  --mtu=1450 \
+                  --default-network-opt=bridge=com.docker.network.driver.mtu=1450 \
+                  --ip6tables=false \
+                  --registry-mirror=https://mirror.gcr.io
+            # --mtu: the pod network is flannel vxlan (1450); Docker's 1500
+            #   default stalls TLS downloads inside builds.
+            # --ip6tables=false: the pod network is IPv4-only, and
+            #   thinkpad02 has no ip6_tables module loaded (a user namespace
+            #   cannot modprobe).
+            # --registry-mirror: Docker Hub pulls by this daemon try Google's
+            #   public cache first, sparing the home IP's Docker Hub limit.
+            env:
+              # hack/dind sets this; it keeps containerd and runc from trying
+              # to load AppArmor profiles, which a user namespace cannot do.
+              - name: container
+                value: docker
+            restartPolicy: Always
+            securityContext:
+              # Not privileged. These capabilities are namespaced under
+              # hostUsers: false: SYS_ADMIN for mounts (overlay, proc, tmpfs)
+              # and NET_ADMIN for the bridge and iptables in the pod's netns.
+              capabilities:
+                add: ["SYS_ADMIN", "NET_ADMIN"]
+              # The runtime's masked and read-only /proc paths make the kernel
+              # refuse a fresh proc mount in a user namespace, which every
+              # container dockerd starts needs. Allowed only with hostUsers:
+              # false.
+              procMount: Unmasked
+              # The runtime-default AppArmor profile denies mount(2) and the
+              # default seccomp profile blocks namespace syscalls that dockerd
+              # and runc make. Scoped to this container; the runner keeps both.
+              appArmorProfile:
+                type: Unconfined
+              seccompProfile:
+                type: Unconfined
+            startupProbe:
+              exec:
+                command: ["docker", "info"]
+              failureThreshold: 24
+              periodSeconds: 5
+            # Image builds and service containers run in this container's
+            # cgroup, not the runner's.
+            resources:
+              requests:
+                cpu: 250m
+                memory: 512Mi
+              limits:
+                cpu: "3"
+                memory: 6Gi
+            volumeMounts:
+              - name: work
+                mountPath: /home/runner/_work
+              - name: dind-sock
+                mountPath: /var/run
+              - name: dind-externals
+                mountPath: /home/runner/externals
+              - name: dind-storage
+                mountPath: /var/lib/docker
+        containers:
+          - name: runner
+            image: ghcr.io/actions/actions-runner:2.338.2
+            command: ["/home/runner/run.sh"]
+            # Root for the same reason as release.yaml (jobs apt-install).
+            # Here root in the pod is not root on the node.
+            securityContext:
+              runAsUser: 0
+            env:
+              - name: RUNNER_ALLOW_RUNASROOT
+                value: "1"
+              - name: DOCKER_HOST
+                value: unix:///var/run/docker.sock
+              - name: RUNNER_WAIT_FOR_DOCKER_IN_SECONDS
+                value: "120"
+            resources:
+              requests:
+                cpu: "1"
+                memory: 2Gi
+              limits:
+                cpu: "3"
+                memory: 4Gi
+            volumeMounts:
+              - name: work
+                mountPath: /home/runner/_work
+              - name: dind-sock
+                mountPath: /var/run
+        volumes:
+          - name: work
+            emptyDir: {}
+          - name: dind-sock
+            emptyDir: {}
+          - name: dind-externals
+            emptyDir: {}
+          # Docker's data root, size-capped so a runaway build is evicted
+          # before it fills the node's disk.
+          - name: dind-storage
+            emptyDir:
+              sizeLimit: 15Gi
