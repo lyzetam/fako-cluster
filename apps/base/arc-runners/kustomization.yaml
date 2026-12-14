@@ -7,4 +7,6 @@ resources:
   - externalsecret.yaml
   - release.yaml
   - release-docker.yaml
+  - release-k8s.yaml
   - networkpolicy.yaml
+  - networkpolicy-k8s-apiserver.yaml

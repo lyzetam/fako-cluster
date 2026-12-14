@@ -36,6 +36,7 @@ resources:
 
   # CI
   - arc-runners       # Self-hosted GitHub Actions runners for aeonhq (runs-on: fako)
+  - arc-workflows     # Workflow pods of the fako-k8s runners (baseline Pod Security)
   - kube-bench
   - kubescape-operator  # Changed from kubescape to use the operator
   

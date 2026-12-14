@@ -1,0 +1,36 @@
+# The fako-k8s runner (release-k8s.yaml) must reach the Kubernetes API: its
+# container hook creates and execs into workflow pods in arc-workflows.
+# NetworkPolicies add up, so this widens only the pods it selects; every other
+# pod in arc-runners (the `fako` runners, which run job code as root) stays on
+# runner-internet-only. Job steps run in arc-workflows, not in these pods;
+# the ways job code could steer the hook process here are closed by the hook
+# wrapper in release-k8s.yaml, and what the token can do is bounded by
+# apps/base/arc-workflows (Role, baseline Pod Security, admission policy).
+#
+# Same rule pair as apps/base/cluster-health: the kubernetes Service (443)
+# DNATs to the k3s server's 6443, and policy engines differ on pre/post-DNAT
+# matching. No node address is pinned.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: fako-k8s-runner-apiserver
+  namespace: arc-runners
+spec:
+  podSelector:
+    matchLabels:
+      actions.github.com/scale-set-name: fako-k8s
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.0.0.0/8
+      ports:
+        - protocol: TCP
+          port: 6443
+    - to:
+        - ipBlock:
+            cidr: 10.43.0.1/32
+      ports:
+        - protocol: TCP
+          port: 443

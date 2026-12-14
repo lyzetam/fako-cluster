@@ -1,0 +1,333 @@
+# PROBE (Dec 2026): a third, separate runner scale set, `fako-k8s`, that runs
+# aeonhq's Docker-dependent jobs (`services: postgres` and image builds) with
+# NO Docker daemon and NO privileged or capability-added container. No aeonhq
+# workflow on main targets it; `fako` (release.yaml) is unchanged.
+#
+# HOW: ARC's kubernetes container mode. Job steps do not run in the runner
+# pod; its container hook asks the API server for a pod per job in the arc-workflows
+# namespace (job `container:` + `services:` as containers of one pod) and runs
+# each step there with exec. Image builds use a daemonless builder (Kaniko) as
+# the job container or a `uses: docker://` step.
+#
+# WHY k8s-novolume and not `kubernetes`: `kubernetes` shares a PVC between
+# runner and workflow pod, which forces both into one namespace, and the hook
+# needs `secrets` get/list there. In arc-runners that would let the runner SA
+# read arc-github-app (the GitHub App key) and aws-credentials. novolume copies
+# the workspace with tar over exec instead, so workflow pods go to
+# arc-workflows (ACTIONS_RUNNER_KUBERNETES_NAMESPACE), where the runner SA has
+# the hook's permissions and nothing else exists. See apps/base/arc-workflows.
+#
+# WHAT A JOB NEEDS to run here: a `container:` (the chart sets
+# ACTIONS_RUNNER_REQUIRE_JOB_CONTAINER), service ports without a host side
+# (`5432`, not `5432:5432`: a host port is refused by baseline Pod Security),
+# and its own readiness wait, because the hook ignores `options:` health
+# checks. Services share the job's pod, so they are on localhost.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: fako-k8s-runner
+  namespace: arc-runners
+# The hook calls the API with this token. Its only RoleBinding is in
+# arc-workflows (apps/base/arc-workflows/rbac.yaml).
+automountServiceAccountToken: true
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fako-k8s-hook
+  namespace: arc-runners
+data:
+  # The runner runs this instead of the stock hook (ACTIONS_RUNNER_CONTAINER_
+  # HOOKS). Job code CAN steer the hook process, which runs in the runner pod
+  # next to the service-account token, in three ways this closes:
+  # - GITHUB_PATH entries are prepended to the hook's PATH, and the hook runs
+  #   a bare `sh` after every workspace copy. A step that drops an executable
+  #   `sh` into _runner_file_commands (copied back to the runner) and adds that
+  #   directory to GITHUB_PATH would run it here. The real hook therefore gets
+  #   a fixed PATH.
+  # - `container: volumes:` makes the hook copy any runner-pod path (the token
+  #   included) into the job pod. Refused.
+  # - a link under _work that can lead out of it lets a raced copy-back (the
+  #   hook retries while the first extractor still runs) unlink or hardlink a
+  #   file outside. Before every hook call, every link must point down by its
+  #   text (no `..`, absolute only inside _work) and resolve. Cost: an action
+  #   or workspace holding `..` links (node_modules/.bin) fails the step.
+  wrapper.js: |
+    'use strict'
+    const { spawnSync } = require('child_process')
+    const fs = require('fs')
+    const path = require('path')
+    const input = fs.readFileSync(0)
+    let args
+    try {
+      args = JSON.parse(input.toString()).args || {}
+    } catch (e) {
+      console.error('fako-k8s hook wrapper: unreadable hook input')
+      process.exit(1)
+    }
+    const volumes = (args.container && args.container.userMountVolumes) || []
+    if (volumes.length > 0) {
+      console.error('fako-k8s: `container: volumes:` is not supported on this runner')
+      process.exit(1)
+    }
+    // Refuse to run unless every link under _work points down by its text:
+    // no `..` segment, absolute only inside _work, and it resolves. A link is
+    // judged by its text, not by where it resolves now, because the job's
+    // copy-back can re-point the links it passes through. The hook may only
+    // add such links (nofollow.js), so this holds for the whole call. An
+    // action archive (unpacked by the runner with system tar) is the other
+    // source of links.
+    const WORK = fs.realpathSync('/home/runner/_work')
+    const stack = [WORK]
+    while (stack.length > 0) {
+      const dir = stack.pop()
+      for (const name of fs.readdirSync(dir)) {
+        const p = path.join(dir, name)
+        const st = fs.lstatSync(p)
+        if (st.isDirectory()) {
+          stack.push(p)
+        } else if (st.isSymbolicLink()) {
+          const t = fs.readlinkSync(p)
+          let ok = !t.split('/').includes('..') &&
+            (!path.isAbsolute(t) || t.startsWith(WORK + '/'))
+          if (ok) { try { fs.statSync(p) } catch (e) { ok = false } }
+          if (!ok) {
+            console.error(`fako-k8s: link ${p} -> ${t} may lead out of _work; refusing to run the hook`)
+            process.exit(1)
+          }
+        }
+      }
+    }
+    const env = Object.assign({}, process.env, {
+      PATH: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
+    })
+    const r = spawnSync(process.execPath, [
+      '--require', '/home/runner/hook/nofollow.js',
+      '/home/runner/k8s-novolume/index.js'
+    ], {
+      input,
+      stdio: ['pipe', 'inherit', 'inherit'],
+      env
+    })
+    if (r.error) {
+      console.error(`fako-k8s hook wrapper: ${r.error.message}`)
+      process.exit(1)
+    }
+    process.exit(r.status === null ? 1 : r.status)
+  # Preloaded into the stock hook (node --require). The hook unpacks a tar
+  # built inside the job pod (job code) onto the runner pod's disk, through the
+  # tar-fs it bundles (3.1.1). tar-fs checks symlink targets lexically, so two
+  # chained symlinks (`s -> ../..`, then `esc -> p/q/s/../../../x`) pass the
+  # check and escape the extraction root: a later file entry named `esc` is
+  # written through it (any file uid 1001 owns: this hook, the runner, node),
+  # and a file-command file pointed at the SA token is read and uploaded by the
+  # runner. Two rules, for every fs call in the hook process:
+  # - a symlink target may not be absolute or contain a `..` segment, so links
+  #   can only point down and no chain of them can leave the root. Cost: a
+  #   `uses: docker://` step copies all of /__w back, so a workspace holding
+  #   `..` links (node_modules/.bin) fails that step loudly.
+  # - createWriteStream opens the file itself (O_NOFOLLOW, no O_TRUNC) and
+  #   refuses it unless /proc/self/fd says it is the very path asked for, so
+  #   no file is written through a link anywhere in its path. A lexical check
+  #   is not enough: the hook retries a failed copy while the first extractor
+  #   still runs, and the second can swap a parent directory for a link (to an
+  #   absolute link an action archive brought into _work/_actions) between the
+  #   first one's checks and its open. A refused write throws; the hook dies.
+  nofollow.js: |
+    'use strict'
+    const fs = require('fs')
+    const fsp = require('fs/promises')
+    const path = require('path')
+    const { O_WRONLY, O_CREAT, O_TRUNC, O_APPEND, O_NOFOLLOW } = fs.constants
+    const FLAGS = {
+      w: O_WRONLY | O_CREAT | O_TRUNC,
+      a: O_WRONLY | O_CREAT | O_APPEND
+    }
+    function refused (target) {
+      const t = String(target)
+      if (!path.isAbsolute(t) && !t.split('/').includes('..')) return null
+      const e = new Error(`fako-k8s: refusing symlink to ${t}`)
+      e.code = 'EPERM'
+      return e
+    }
+    const createWriteStream = fs.createWriteStream
+    fs.createWriteStream = function (file, options) {
+      const opts = typeof options === 'string'
+        ? { encoding: options }
+        : Object.assign({}, options)
+      const f = opts.flags === undefined ? 'w' : opts.flags
+      const flags = typeof f === 'number' ? f : FLAGS[f]
+      if (flags === undefined) {
+        throw new Error(`fako-k8s: createWriteStream flags ${f} not allowed`)
+      }
+      const mode = opts.mode === undefined ? 0o666 : opts.mode
+      const fd = fs.openSync(file, (flags & ~O_TRUNC) | O_NOFOLLOW, mode)
+      let real
+      try {
+        real = fs.readlinkSync(`/proc/self/fd/${fd}`)
+      } catch (e) {
+        real = e.code
+      }
+      if (real !== path.resolve(String(file))) {
+        fs.closeSync(fd)
+        const e = new Error(`fako-k8s: refusing write to ${file} (opens ${real})`)
+        e.code = 'EPERM'
+        throw e
+      }
+      if (flags & O_TRUNC) fs.ftruncateSync(fd)
+      opts.fd = fd
+      delete opts.flags
+      return createWriteStream.call(fs, file, opts)
+    }
+    const symlink = fs.symlink
+    fs.symlink = function (target, p, type, cb) {
+      if (typeof type === 'function') { cb = type; type = undefined }
+      const e = refused(target)
+      if (e) return process.nextTick(cb, e)
+      return symlink.call(fs, target, p, type, cb)
+    }
+    const symlinkSync = fs.symlinkSync
+    fs.symlinkSync = function (target, p, type) {
+      const e = refused(target)
+      if (e) throw e
+      return symlinkSync.call(fs, target, p, type)
+    }
+    const symlinkP = fsp.symlink
+    fsp.symlink = function (target, p, type) {
+      const e = refused(target)
+      return e ? Promise.reject(e) : symlinkP.call(fsp, target, p, type)
+    }
+  # Pod template the hook merges into every workflow pod it creates
+  # (ACTIONS_RUNNER_CONTAINER_HOOK_TEMPLATE). Spec keys replace the hook's
+  # own, which is why fsGroup 1001 (the hook's default) is repeated. `$job` is
+  # merged into the job container.
+  workflow-pod.yaml: |
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: fako-k8s
+    spec:
+      # No token is mounted into the job's own pod.
+      automountServiceAccountToken: false
+      # ARC cleans up only in the runner's namespace, so a workflow pod whose
+      # runner dies mid-job would otherwise run `tail -f /dev/null` forever.
+      # 6h is GitHub's job maximum; housekeeping then deletes the Failed pod.
+      activeDeadlineSeconds: 21600
+      enableServiceLinks: false
+      priorityClassName: ci-runner
+      securityContext:
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: ["thinkpad01", "thinkpad02"]
+      containers:
+        - name: $job
+          resources:
+            requests:
+              cpu: "1"
+              memory: 2Gi
+            limits:
+              cpu: "3"
+              memory: 6Gi
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: arc-runner-aeonhq-k8s
+  namespace: arc-runners
+spec:
+  interval: 30m
+  timeout: 10m
+  dependsOn:
+    - name: arc
+      namespace: arc-systems
+  chart:
+    spec:
+      chart: gha-runner-scale-set
+      version: "0.15.1"
+      sourceRef:
+        kind: HelmRepository
+        name: actions-runner-controller
+        namespace: arc-systems
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  # `runs-on: fako-k8s` in a workflow targets this scale set.
+  releaseName: fako-k8s
+  values:
+    githubConfigUrl: https://github.com/thornus-platform-products/aeonhq
+    githubConfigSecret: arc-github-app
+
+    # 1 while the probe runs (a warm runner to watch); back to 0 after.
+    minRunners: 1
+    maxRunners: 4
+
+    containerMode:
+      type: kubernetes-novolume
+
+    template:
+      spec:
+        # Set, so the chart creates no SA/Role/RoleBinding of its own: its
+        # default Role would grant secrets get/list in arc-runners.
+        serviceAccountName: fako-k8s-runner
+        priorityClassName: ci-runner
+        # Only the ThinkPads have room for image builds (8-12 CPU,
+        # 16-32 GiB); the other workers are 4 CPU / 8 GiB.
+        affinity:
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+                - matchExpressions:
+                    - key: kubernetes.io/hostname
+                      operator: In
+                      values: ["thinkpad01", "thinkpad02"]
+        containers:
+          - name: runner
+            image: ghcr.io/actions/actions-runner:2.338.2
+            command: ["/home/runner/run.sh"]
+            # The image's own user (runner, uid 1001): job steps run in the
+            # workflow pod, so unlike release.yaml this needs no root.
+            securityContext:
+              # Numeric: the image says `USER runner`, which runAsNonRoot
+              # cannot verify on its own.
+              runAsUser: 1001
+              runAsGroup: 1001
+              runAsNonRoot: true
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: ["ALL"]
+              seccompProfile:
+                type: RuntimeDefault
+            env:
+              - name: ACTIONS_RUNNER_CONTAINER_HOOKS
+                value: /home/runner/hook/wrapper.js
+              - name: ACTIONS_RUNNER_KUBERNETES_NAMESPACE
+                value: arc-workflows
+              - name: ACTIONS_RUNNER_CONTAINER_HOOK_TEMPLATE
+                value: /home/runner/hook/workflow-pod.yaml
+            # The workspace passes through here (tar over exec), and the
+            # workflow pod does the real work, so this stays small.
+            resources:
+              requests:
+                cpu: 250m
+                memory: 512Mi
+              limits:
+                cpu: "1"
+                memory: 1Gi
+            volumeMounts:
+              - name: hook
+                mountPath: /home/runner/hook
+                readOnly: true
+        volumes:
+          - name: hook
+            configMap:
+              name: fako-k8s-hook
