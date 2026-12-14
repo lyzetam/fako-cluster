@@ -1,0 +1,40 @@
+# What the k8s-novolume container hook (runner-container-hooks 0.8.1, shipped
+# in actions-runner 2.338.2 at /home/runner/k8s-novolume) checks for with a
+# SelfSubjectAccessReview before every job, granted in this namespace only.
+# The subject is the fako-k8s runner's service account in arc-runners, which
+# has no permissions in arc-runners itself. No batch/jobs: the novolume hook
+# runs `uses: docker://` steps as plain pods.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: fako-k8s-container-hook
+  namespace: arc-workflows
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "create", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["get", "create"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get", "list", "watch"]
+  # Image pull secrets for a private `container:` image, created and deleted
+  # per job by the hook.
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list", "create", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: fako-k8s-container-hook
+  namespace: arc-workflows
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: fako-k8s-container-hook
+subjects:
+  - kind: ServiceAccount
+    name: fako-k8s-runner
+    namespace: arc-runners

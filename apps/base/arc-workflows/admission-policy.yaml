@@ -1,0 +1,41 @@
+# What baseline Pod Security still lets a pod do here, closed for anyone
+# holding the fako-k8s runner's token (the hook's pods/create):
+# - network volumes (nfs, iscsi, cephfs, csi, ...): the kubelet mounts them
+#   from the node's network, past every NetworkPolicy, so an inline `nfs:`
+#   volume could read and write the NAS;
+# - `nodeName`: scheduling past the ThinkPad affinity.
+# The container hook itself uses only emptyDir volumes and never sets nodeName.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: arc-workflows-pod-limits
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        # Volumes are immutable and nodeName is otherwise set only through the
+        # scheduler's binding subresource, so CREATE is the only gate needed.
+        operations: ["CREATE"]
+        resources: ["pods"]
+  validations:
+    - expression: >-
+        !has(object.spec.volumes) || object.spec.volumes.all(v,
+        has(v.emptyDir) || has(v.configMap) || has(v.secret) ||
+        has(v.projected) || has(v.downwardAPI))
+      message: "arc-workflows pods may use only emptyDir, configMap, secret, projected and downwardAPI volumes"
+    - expression: "!has(object.spec.nodeName)"
+      message: "arc-workflows pods may not set spec.nodeName"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: arc-workflows-pod-limits
+spec:
+  policyName: arc-workflows-pod-limits
+  validationActions: ["Deny"]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: arc-workflows

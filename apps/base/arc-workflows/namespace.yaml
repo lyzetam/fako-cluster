@@ -1,0 +1,22 @@
+# Workflow pods for the `fako-k8s` runner scale set (apps/base/arc-runners/
+# release-k8s.yaml). The runner's container hook creates one pod per job here:
+# the job's `container:` plus its `services:`, and any `uses: docker://` step.
+#
+# Baseline is ENFORCED, so whatever a workflow asks the hook for, the API
+# server refuses privileged containers, hostPath, hostNetwork/PID/IPC, host
+# ports, added capabilities and unconfined seccomp/AppArmor. Job code therefore
+# cannot reach the node through a pod it gets the hook to create.
+#
+# This is a namespace of its own, not arc-runners, because the hook needs
+# `secrets` get/list where it creates pods, and arc-runners holds the GitHub
+# App key (arc-github-app) and the AWS keys behind the SecretStore. Nothing
+# but hook-created secrets ever lives here.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: arc-workflows
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest

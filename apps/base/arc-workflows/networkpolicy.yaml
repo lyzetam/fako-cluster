@@ -1,0 +1,42 @@
+# Same blast radius as arc-runners/networkpolicy.yaml: job code (and service
+# containers such as postgres, which share the job's pod and are reached on
+# localhost) gets public internet on 80/443 and cluster DNS, nothing else. No
+# private range, so no API server, Postgres, NAS or LAN. No ingress: the hook
+# reaches these pods only through the API server's exec, never the pod network.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: workflow-internet-only
+  namespace: arc-workflows
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 80
