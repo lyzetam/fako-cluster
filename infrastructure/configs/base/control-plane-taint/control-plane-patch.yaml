@@ -5,6 +5,10 @@ kind: Job
 metadata:
   name: apply-control-plane-taint
   namespace: kube-system
+  annotations:
+    # A finished Job's pod template is immutable; let Flux recreate it when
+    # the image changes (Renovate bumps) instead of stalling infrastructure-configs.
+    kustomize.toolkit.fluxcd.io/force: enabled
 spec:
   template:
     spec:
@@ -12,7 +16,7 @@ spec:
       restartPolicy: OnFailure
       containers:
       - name: kubectl
-        image: alpine/k8s:1.37.1@sha256:712dc5385d1c1a3f83b747fa9e40f64d433a97f72ff42f9755ff7dd1f62846e4
+        image: alpine/k8s:1.37.4@sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887
         command:
         - /bin/sh
         - -c
