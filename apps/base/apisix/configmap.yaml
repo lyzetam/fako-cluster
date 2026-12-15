@@ -1,9 +1,12 @@
 # APISIX AI gateway — standalone (no etcd), declarative config. LLM front door
 # for the Mac Studio Ollama fleet.
 #
-# Routing is now model-aware: gpt-oss:20b is pinned to ms3 because ms1/ms2
-# cannot fit it alongside glm-4.7-flash. least_conn spreads load by active
-# connections and an api-breaker adds a coarse circuit breaker on top of the
+# ms1 is the only Mac behind this gateway since 2026-12-15. ms2 and ms3 are
+# reserved for coding agents, which call them directly at
+# http://ms2|ms3.landryzetam.net:11434. Do not add them back: one gateway call
+# loads a second model there and can push the coding model out of memory.
+# ms1 (48 GB) swaps between glm-4.7-flash, gemma3:27b and gpt-oss:20b, about
+# 5-13s per swap. An api-breaker adds a coarse circuit breaker on top of the
 # upstream health checks.
 #
 # NOTE: subPath ConfigMap mounts don't hot-reload. Every change to this file
@@ -40,7 +43,7 @@ data:
       error_log_level: error
       http:
         # Add model/routing visibility to the access log so we can confirm
-        # gpt-oss:20b traffic lands on ms3 and see upstream failures quickly.
+        # which model each call asked for and see upstream failures quickly.
         # Log method + path, not `$request`: query strings can carry API keys
         # and must not be persisted in APISIX/Loki logs.
         access_log_format: "$remote_addr - $remote_user [$time_local] \"$request_method $uri $server_protocol\" $status $body_bytes_sent $request_time \"$http_referer\" \"$http_user_agent\" $upstream_addr $upstream_status $upstream_response_time \"$upstream_scheme://$upstream_host$upstream_uri\" \"$http_x_ollama_model\""
@@ -60,8 +63,6 @@ data:
           read: 600
         nodes:
           "ms1.landryzetam.net:11434": 1
-          "ms2.landryzetam.net:11434": 1
-          "ms3.landryzetam.net:11434": 1
         # Deliberately patient. A node that is merely BUSY must not be ejected:
         # with NUM_PARALLEL=1 a large prompt occupies the slot for minutes and
         # even /api/version can be slow to answer. The first cut (5s timeout,
@@ -90,10 +91,9 @@ data:
               http_failures: 2
               timeouts: 2
 
-      # ms3-only upstream (the id predates gemma3 joining it). As of 2026-08
-      # ms1/ms2 each have ~30-40 GB loaded with glm-4.7-flash and cannot also
-      # load gpt-oss:20b or gemma3:27b. ms3 can. This upstream is selected by
-      # the traffic-split plugin on the ollama-native route.
+      # gpt-oss:20b and gemma3:27b, selected by the traffic-split plugin on the
+      # ollama-native route. Pinned to ms3 until 2026-12-15, ms1 since. Kept
+      # separate from ollama-fleet so these two can move without touching glm.
       - id: ollama-gptoss
         type: least_conn
         retries: 2
@@ -102,7 +102,7 @@ data:
           send: 600
           read: 600
         nodes:
-          "ms3.landryzetam.net:11434": 1
+          "ms1.landryzetam.net:11434": 1
         checks:
           active:
             type: http
@@ -253,14 +253,12 @@ data:
                     core.log.info("ollama model detected: ", model)
                   end
                 end
-          # Pin the models only ms3 can hold. Non-matching requests fall through
-          # to the route's default upstream (ollama-fleet).
+          # Send gpt-oss:20b and gemma3:27b to their own upstream (ollama-gptoss).
+          # Non-matching requests fall through to ollama-fleet.
           #
-          # gemma3:27b was not pinned and least_conn kept handing it to ms1/ms2,
-          # which hold glm-4.7-flash and cannot also load a 27B model: on
-          # 2026-09-23 they answered 66 of 66 gemma3 calls with 503 in ~0.2s,
-          # while ms3 answered 19 of 20. The api-breaker then counted those 503s
-          # against the whole route.
+          # Watch for 503s: on 2026-09-23 ms1 answered gemma3 calls with 503 in
+          # ~0.2s because glm-4.7-flash was never idle long enough to be swapped
+          # out. glm traffic is now a few calls a day, so it can be.
           traffic-split:
             rules:
               - match:
@@ -359,29 +357,7 @@ data:
                   model: glm-4.7-flash
                 override:
                   endpoint: "http://ms1.landryzetam.net:11434/v1/chat/completions"
-              - name: ms2
-                provider: openai-compatible
-                weight: 1
-                priority: 100
-                auth:
-                  header:
-                    Authorization: "Bearer ollama"
-                options:
-                  model: glm-4.7-flash
-                override:
-                  endpoint: "http://ms2.landryzetam.net:11434/v1/chat/completions"
-              - name: ms3
-                provider: openai-compatible
-                weight: 1
-                priority: 100
-                auth:
-                  header:
-                    Authorization: "Bearer ollama"
-                options:
-                  model: glm-4.7-flash
-                override:
-                  endpoint: "http://ms3.landryzetam.net:11434/v1/chat/completions"
-              # Tier 2: Ollama Cloud — only used when all 3 local nodes fail
+              # Tier 2: Ollama Cloud — only used when ms1 fails
               # (lower priority). Bearer key injected from the SOPS secret.
               - name: ollama-cloud
                 provider: openai-compatible
@@ -457,29 +433,7 @@ data:
                   model: glm-4.7-flash
                 override:
                   endpoint: "http://ms1.landryzetam.net:11434/v1/chat/completions"
-              - name: ms2
-                provider: openai-compatible
-                weight: 1
-                priority: 100
-                auth:
-                  header:
-                    Authorization: "Bearer ollama"
-                options:
-                  model: glm-4.7-flash
-                override:
-                  endpoint: "http://ms2.landryzetam.net:11434/v1/chat/completions"
-              - name: ms3
-                provider: openai-compatible
-                weight: 1
-                priority: 100
-                auth:
-                  header:
-                    Authorization: "Bearer ollama"
-                options:
-                  model: glm-4.7-flash
-                override:
-                  endpoint: "http://ms3.landryzetam.net:11434/v1/chat/completions"
-              # Tier 2: Ollama Cloud — only used when all 3 local nodes fail
+              # Tier 2: Ollama Cloud — only used when ms1 fails
               # (lower priority). Bearer key injected from the SOPS secret.
               - name: ollama-cloud
                 provider: openai-compatible
