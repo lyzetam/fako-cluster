@@ -28,7 +28,7 @@ spec:
         # checksum must be updated whenever apps/base/apisix/configmap.yaml
         # changes so Flux recreates the pods with the new APISIX config.
         # Compute: sha256sum apps/base/apisix/configmap.yaml
-        checksum/config: "ec67628d97a6d2b87feba5061d5fda98228dbdeebb08e0d3139e7dfdefa1d3e7"
+        checksum/config: "ee4c445f414a7b0c277f2f60dee078a84f96719769a40e3d088c17006013b52a"
     spec:
       containers:
         - name: apisix
