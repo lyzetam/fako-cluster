@@ -302,7 +302,7 @@ spec:
                       values: ["thinkpad01", "thinkpad02"]
         containers:
           - name: runner
-            image: ghcr.io/actions/actions-runner:2.338.2
+            image: ghcr.io/actions/actions-runner:2.339.1
             command: ["/home/runner/run.sh"]
             # The image's own user (runner, uid 1001): job steps run in the
             # workflow pod, so unlike release.yaml this needs no root.

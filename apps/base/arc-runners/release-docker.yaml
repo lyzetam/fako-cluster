@@ -88,7 +88,7 @@ spec:
           # Copies the runner's externals (node binaries for actions) where
           # dind can bind-mount them into job and service containers.
           - name: init-dind-externals
-            image: ghcr.io/actions/actions-runner:2.338.2
+            image: ghcr.io/actions/actions-runner:2.339.1
             command: ["cp"]
             args: ["-r", "/home/runner/externals/.", "/home/runner/tmpDir/"]
             volumeMounts:
@@ -180,7 +180,7 @@ spec:
                 mountPath: /var/lib/docker
         containers:
           - name: runner
-            image: ghcr.io/actions/actions-runner:2.338.2
+            image: ghcr.io/actions/actions-runner:2.339.1
             command: ["/home/runner/run.sh"]
             # Root for the same reason as release.yaml (jobs apt-install).
             # Here root in the pod is not root on the node.
