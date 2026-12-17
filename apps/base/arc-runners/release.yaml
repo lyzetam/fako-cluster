@@ -54,8 +54,10 @@ spec:
     # start without queueing. Measured on the first full run (aeonhq #1365,
     # 2026-11-21): peak 1.8 GiB per pod, nodes kept 2.7+ GiB available.
     # Runners that do not fit wait as Pending (see the priority class) rather
-    # than displacing a real workload, so 15 is a ceiling, not a guarantee.
-    maxRunners: 15
+    # than displacing a real workload, so this is a ceiling, not a guarantee.
+    # 30 (Dec 16, 2026): two whole runs at once. At 15, 14 aeonhq CI runs sat
+    # queued behind 3 in progress at 7:55 PM ET and PRs waited ~3 h for checks.
+    maxRunners: 30
 
     template:
       spec:
